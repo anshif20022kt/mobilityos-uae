@@ -1,10 +1,8 @@
-from collections.abc import AsyncGenerator
 import os
+from collections.abc import AsyncGenerator
 
-from httpx import ASGITransport, AsyncClient
-import pytest
 import pytest_asyncio
-from sqlalchemy import text
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings

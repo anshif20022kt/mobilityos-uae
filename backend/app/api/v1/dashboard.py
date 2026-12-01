@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import desc, func, select
@@ -81,7 +81,7 @@ async def get_dashboard_summary(
         or 0
     )
 
-    since_24h = datetime.now(timezone.utc) - timedelta(hours=24)
+    since_24h = datetime.now(UTC) - timedelta(hours=24)
     denied_24h = (
         await db.scalar(
             select(func.count())

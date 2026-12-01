@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
 import jwt
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -84,7 +84,7 @@ async def login(
     refresh_token, refresh_jti, refresh_exp = create_refresh_token(user_id=user.id)
 
     db.add(RefreshToken(user_id=user.id, token_jti=refresh_jti, expires_at=refresh_exp))
-    user.last_login_at = datetime.now(timezone.utc)
+    user.last_login_at = datetime.now(UTC)
 
     await record_audit_event(
         db,
@@ -131,7 +131,7 @@ async def refresh(
     jti = decoded.get("jti")
     user_id = UUID(decoded["sub"])
     stored = await db.scalar(select(RefreshToken).where(RefreshToken.token_jti == jti))
-    if stored is None or stored.revoked_at is not None or stored.expires_at < datetime.now(timezone.utc):
+    if stored is None or stored.revoked_at is not None or stored.expires_at < datetime.now(UTC):
         raise AppError(
             code="REFRESH_TOKEN_REVOKED",
             message="Refresh token has been revoked or expired.",
@@ -146,7 +146,7 @@ async def refresh(
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
-    stored.revoked_at = datetime.now(timezone.utc)
+    stored.revoked_at = datetime.now(UTC)
     default_membership = await db.scalar(
         select(UserCompanyRole)
         .where(UserCompanyRole.user_id == user.id, UserCompanyRole.is_active.is_(True))
@@ -182,7 +182,7 @@ async def logout(
             if jti:
                 stored = await db.scalar(select(RefreshToken).where(RefreshToken.token_jti == jti))
                 if stored and stored.user_id == ctx.user.id and stored.revoked_at is None:
-                    stored.revoked_at = datetime.now(timezone.utc)
+                    stored.revoked_at = datetime.now(UTC)
         except jwt.PyJWTError:
             pass
 
