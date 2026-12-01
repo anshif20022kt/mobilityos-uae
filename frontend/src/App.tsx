@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./app/AuthContext";
 import { EnterpriseShell } from "./components/EnterpriseShell";
+import { AnalyticsWorkspacePage } from "./features/analytics/pages/AnalyticsWorkspacePage";
 import { AuditTrailPage } from "./features/audit/AuditTrailPage";
 import { LoginPage } from "./features/auth/LoginPage";
 import { CommandCentrePage } from "./features/dashboard/CommandCentrePage";
@@ -37,6 +38,7 @@ function ProtectedRoutes() {
     <EnterpriseShell>
       <Routes>
         <Route path="/" element={<CommandCentrePage />} />
+        <Route path="/analytics" element={<AnalyticsWorkspacePage />} />
         <Route path="/organization" element={<OrganizationPage />} />
         <Route path="/identity" element={<IdentityPage />} />
         <Route path="/audit" element={<AuditTrailPage />} />

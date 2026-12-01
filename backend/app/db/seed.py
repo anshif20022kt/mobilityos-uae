@@ -28,6 +28,8 @@ PERMISSIONS_CATALOG: list[tuple[str, str, str]] = [
     ("users:write", "identity", "Provision and update users and role assignments"),
     ("roles:read", "identity", "View RBAC roles and permission matrix"),
     ("audit:read", "security", "View security and compliance audit trail"),
+    ("analytics:read", "analytics", "View Enterprise Analytics & Business Intelligence"),
+    ("analytics:export", "analytics", "Export analytics datasets as CSV"),
 ]
 
 ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
@@ -59,6 +61,8 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "users:read",
             "roles:read",
             "audit:read",
+            "analytics:read",
+            "analytics:export",
         ],
     ),
     (
@@ -74,6 +78,8 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "users:read",
             "roles:read",
             "audit:read",
+            "analytics:read",
+            "analytics:export",
         ],
     ),
     (
@@ -87,6 +93,7 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "branches:read",
             "departments:read",
             "roles:read",
+            "analytics:read",
         ],
     ),
     (
@@ -99,6 +106,7 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "companies:read",
             "branches:read",
             "departments:read",
+            "analytics:read",
         ],
     ),
     (
@@ -114,6 +122,8 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "users:read",
             "roles:read",
             "audit:read",
+            "analytics:read",
+            "analytics:export",
         ],
     ),
 ]

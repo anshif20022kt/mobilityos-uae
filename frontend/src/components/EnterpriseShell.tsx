@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   Activity,
+  BarChart3,
   Bot,
   Building2,
   Car,
@@ -31,6 +32,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Executive Command", to: "/", icon: LayoutDashboard, release: "R1", activeInR1: true },
+  { label: "Analytics & Intelligence", to: "/analytics", icon: BarChart3, release: "R1", activeInR1: true },
   { label: "Organization & Emirates", to: "/organization", icon: Building2, release: "R1", activeInR1: true },
   { label: "CRM & Intelligence", to: "/module/crm", icon: Activity, release: "R2", activeInR1: false },
   { label: "Fleet & Assets", to: "/module/fleet", icon: Car, release: "R2", activeInR1: false },

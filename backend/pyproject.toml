@@ -19,6 +19,9 @@ dependencies = [
     "PyJWT>=2.9.0,<3.0.0",
     "pwdlib[argon2]>=0.2.1,<1.0.0",
     "python-multipart>=0.0.12,<1.0.0",
+    "numpy>=2.1.0,<3.0.0",
+    "scipy>=1.14.0,<2.0.0",
+    "scikit-learn>=1.6.0,<2.0.0",
 ]
 
 [project.optional-dependencies]
@@ -37,7 +40,7 @@ pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-testpaths = ["tests"]
+testpaths = ["tests", "app/modules/analytics/tests"]
 
 [tool.ruff]
 line-length = 100
