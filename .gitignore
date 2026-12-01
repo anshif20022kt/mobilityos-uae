@@ -33,6 +33,7 @@ frontend/.vite/
 logs/
 *.log
 pgdata/
+infra/backups/
 
 # OS & IDE
 .DS_Store
