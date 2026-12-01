@@ -1,0 +1,239 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
+import { useAuth } from "../../app/AuthContext";
+import { ApiError, apiRequest } from "../../lib/api";
+
+interface RentalContract {
+  id: string;
+  contract_number: string;
+  customer_id: string;
+  vehicle_id: string;
+  driver_name: string;
+  driver_license_no: string;
+  start_date: string;
+  end_date: string;
+  daily_rate_aed: string;
+  subtotal_aed: string;
+  vat_amount_aed: string;
+  total_aed: string;
+  paid_aed: string;
+  status: string;
+}
+
+export function RentalsPage() {
+  const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const qc = useQueryClient();
+  const tenant = { accessToken, companyId, branchId };
+  const [showCreate, setShowCreate] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    customer_id: "",
+    vehicle_id: "",
+    driver_name: "",
+    driver_license_no: "DXB-DL-",
+    start_date: new Date().toISOString().slice(0, 10),
+    end_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    deposit_aed: "2500",
+  });
+
+  const { data: summary } = useQuery({
+    queryKey: ["rentals-summary", companyId, branchId],
+    queryFn: () => apiRequest<{
+      total_contracts: number;
+      active_contracts: number;
+      overdue_contracts: number;
+      contracted_revenue_aed: number;
+      deposits_held_aed: number;
+    }>("/rentals/summary", { tenant }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
+  const { data: contracts = [] } = useQuery({
+    queryKey: ["rentals-contracts", companyId, branchId],
+    queryFn: () => apiRequest<RentalContract[]>("/rentals/contracts", { tenant }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
+  const { data: customers = [] } = useQuery({
+    queryKey: ["crm-customers", companyId, branchId],
+    queryFn: () => apiRequest<Array<{ id: string; name: string }>>("/crm/customers", { tenant }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
+  const { data: vehicles = [] } = useQuery({
+    queryKey: ["fleet-vehicles", companyId, branchId],
+    queryFn: () => apiRequest<Array<{ id: string; plate_number: string; make: string; model: string; status: string; daily_rate_aed: string }>>("/fleet/vehicles", { tenant }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
+  const availVehicles = vehicles.filter((v) => v.status === "available");
+
+  const createContract = useMutation({
+    mutationFn: () =>
+      apiRequest("/rentals/contracts", {
+        method: "POST",
+        tenant,
+        body: JSON.stringify({ ...form, deposit_aed: Number(form.deposit_aed) }),
+      }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rentals-contracts"] });
+      await qc.invalidateQueries({ queryKey: ["rentals-summary"] });
+      await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
+      setShowCreate(false);
+      setErr(null);
+    },
+    onError: (e) => setErr(e instanceof ApiError ? e.message : "Failed to create rental contract"),
+  });
+
+  const returnVehicle = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest(`/rentals/contracts/${id}/return`, {
+        method: "POST",
+        tenant,
+        body: JSON.stringify({ return_notes: "Inspection passed on return", extra_charges_aed: 0 }),
+      }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rentals-contracts"] });
+      await qc.invalidateQueries({ queryKey: ["rentals-summary"] });
+      await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
+      await qc.invalidateQueries({ queryKey: ["finance-invoices"] });
+    },
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-white">Rentals & Contract Management</h1>
+          <p className="text-xs text-slate-400">
+            Reservations, UAE driver verification, AED + 5% VAT billing, handover/return & overdue alerts.
+          </p>
+        </div>
+        {hasPermission("rentals:write") && (
+          <button
+            onClick={() => {
+              setErr(null);
+              setForm((p) => ({
+                ...p,
+                customer_id: customers[0]?.id || "",
+                vehicle_id: availVehicles[0]?.id || "",
+              }));
+              setShowCreate(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
+          >
+            <Plus className="h-3.5 w-3.5" /> New Rental Agreement
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {[
+          { label: "Active Contracts", val: `${summary?.active_contracts ?? 0}` },
+          { label: "Overdue Returns", val: `${summary?.overdue_contracts ?? 0}` },
+          { label: "Contracted Revenue", val: `AED ${(summary?.contracted_revenue_aed ?? 0).toLocaleString("en-AE")}` },
+          { label: "Deposits Held", val: `AED ${(summary?.deposits_held_aed ?? 0).toLocaleString("en-AE")}` },
+        ].map((k) => (
+          <div key={k.label} className="rounded-xl border border-slate-800 bg-navy-900/90 p-4">
+            <div className="text-xs text-slate-400">{k.label}</div>
+            <div className="mt-2 text-lg font-bold text-white font-mono">{k.val}</div>
+          </div>
+        ))}
+      </div>
+
+      {(summary?.overdue_contracts ?? 0) > 0 && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs text-rose-200 flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 text-rose-400" />
+          <span>{summary?.overdue_contracts} rental contract(s) past end date — follow up or extend immediately.</span>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
+          <FileSpreadsheet className="h-4 w-4 text-gold-400" /> Rental Agreements ({contracts.length})
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+              <tr>
+                <th className="py-2 px-3">Contract #</th>
+                <th className="py-2 px-3">Driver</th>
+                <th className="py-2 px-3">Period</th>
+                <th className="py-2 px-3">Subtotal</th>
+                <th className="py-2 px-3">VAT (5%)</th>
+                <th className="py-2 px-3">Total (AED)</th>
+                <th className="py-2 px-3">Status</th>
+                <th className="py-2 px-3">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              {contracts.map((c) => (
+                <tr key={c.id} className="hover:bg-navy-850/60">
+                  <td className="py-2.5 px-3 font-mono font-semibold text-gold-400">{c.contract_number}</td>
+                  <td className="py-2.5 px-3 text-slate-200">
+                    <div>{c.driver_name}</div>
+                    <div className="text-[10px] font-mono text-slate-400">{c.driver_license_no}</div>
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300">{c.start_date} → {c.end_date}</td>
+                  <td className="py-2.5 px-3 font-mono text-slate-300">AED {Number(c.subtotal_aed).toLocaleString("en-AE")}</td>
+                  <td className="py-2.5 px-3 font-mono text-slate-400">AED {Number(c.vat_amount_aed).toLocaleString("en-AE")}</td>
+                  <td className="py-2.5 px-3 font-mono text-white font-semibold">AED {Number(c.total_aed).toLocaleString("en-AE")}</td>
+                  <td className="py-2.5 px-3">
+                    <span className={`rounded px-2 py-0.5 text-[10px] font-mono uppercase ${
+                      c.status === "overdue" ? "bg-rose-500/20 text-rose-300" :
+                      c.status === "completed" ? "bg-emerald-500/15 text-emerald-300" : "bg-sky-500/15 text-sky-300"
+                    }`}>{c.status}</span>
+                  </td>
+                  <td className="py-2.5 px-3">
+                    {hasPermission("rentals:write") && c.status !== "completed" && (
+                      <button
+                        onClick={() => returnVehicle.mutate(c.id)}
+                        className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-1 text-[10px] text-emerald-300 hover:bg-emerald-500/30"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Return & Bill
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-navy-900 p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-white">New Rental Contract</h3>
+              <button onClick={() => setShowCreate(false)}><X className="h-4 w-4 text-slate-400" /></button>
+            </div>
+            {err && <div className="mb-3 rounded bg-rose-500/10 p-2 text-xs text-rose-300">{err}</div>}
+            <form onSubmit={(e) => { e.preventDefault(); createContract.mutate(); }} className="space-y-3 text-xs">
+              <select required value={form.customer_id} onChange={(e) => setForm({ ...form, customer_id: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white">
+                {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <select required value={form.vehicle_id} onChange={(e) => setForm({ ...form, vehicle_id: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white">
+                {availVehicles.length === 0 ? <option value="">No available vehicles</option> : availVehicles.map((v) => (
+                  <option key={v.id} value={v.id}>{v.plate_number} — {v.make} {v.model} (AED {v.daily_rate_aed}/day)</option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <input required placeholder="Driver Name" value={form.driver_name} onChange={(e) => setForm({ ...form, driver_name: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input required placeholder="UAE Licence #" value={form.driver_license_no} onChange={(e) => setForm({ ...form, driver_license_no: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input type="date" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input type="date" required value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+              </div>
+              <button type="submit" disabled={createContract.isPending || availVehicles.length === 0} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950 disabled:opacity-50">
+                Issue Contract & Handover Vehicle
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

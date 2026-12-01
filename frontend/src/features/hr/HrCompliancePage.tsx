@@ -1,0 +1,252 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Calculator, FileText, ShieldCheck, Users } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../app/AuthContext";
+import { apiRequest } from "../../lib/api";
+
+interface Employee {
+  id: string;
+  employee_code: string;
+  full_name: string;
+  nationality: string;
+  is_emirati: boolean;
+  job_title: string;
+  contract_type: string;
+  basic_salary_aed: string;
+  allowances_aed: string;
+  emirates_id_no: string;
+  emirates_id_expiry: string;
+  visa_expiry: string | null;
+  status: string;
+}
+
+export function HrCompliancePage() {
+  const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const qc = useQueryClient();
+  const tenant = { accessToken, companyId, branchId };
+  const [tab, setTab] = useState<"employees" | "leaves" | "payroll">("employees");
+  const [eosbResult, setEosbResult] = useState<{ full_name: string; years_of_service: number; estimated_gratuity_aed: number; rule_basis: string } | null>(null);
+
+  const { data: summary } = useQuery({
+    queryKey: ["hr-summary", companyId, branchId],
+    queryFn: () => apiRequest<{
+      total_employees: number;
+      emirati_nationals: number;
+      emiratisation_pct: number;
+      monthly_gross_payroll_aed: number;
+      pending_leave_requests: number;
+      expiring_documents_45d: Array<{ employee_code: string; full_name: string; emirates_id_expiry: string; visa_expiry: string | null }>;
+      compliance_disclaimer: string;
+    }>("/hr/summary", { tenant }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
+  const { data: employees = [] } = useQuery({
+    queryKey: ["hr-employees", companyId, branchId],
+    queryFn: () => apiRequest<Employee[]>("/hr/employees", { tenant }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
+  const { data: leaves = [] } = useQuery({
+    queryKey: ["hr-leaves", companyId, branchId],
+    queryFn: () => apiRequest<Array<{ id: string; leave_type: string; start_date: string; end_date: string; days_count: number; reason: string; status: string }>>("/hr/leaves", { tenant }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
+  const { data: payrollRuns = [] } = useQuery({
+    queryKey: ["hr-payroll", companyId],
+    queryFn: () => apiRequest<Array<{ id: string; period_month: string; employee_count: number; total_net_aed: number; emiratisation_pct: number; wps_validation_status: string; wps_sif_preview: string }>>("/hr/payroll-runs", { tenant }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
+  const fetchEosb = async (empId: string) => {
+    const res = await apiRequest<{ full_name: string; years_of_service: number; estimated_gratuity_aed: number; rule_basis: string }>(`/hr/employees/${empId}/eosb`, { tenant });
+    setEosbResult(res);
+  };
+
+  const prepareWps = useMutation({
+    mutationFn: () =>
+      apiRequest("/hr/payroll-runs/prepare", {
+        method: "POST",
+        tenant,
+        body: JSON.stringify({ period_month: new Date().toISOString().slice(0, 7) }),
+      }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["hr-payroll"] });
+    },
+  });
+
+  const decideLeave = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: string }) =>
+      apiRequest(`/hr/leaves/${id}/decide?decision=${decision}`, { method: "POST", tenant }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["hr-leaves"] });
+      await qc.invalidateQueries({ queryKey: ["hr-summary"] });
+    },
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-white">HR, UAE Labour Compliance & WPS Payroll</h1>
+          <p className="text-xs text-slate-400">
+            UAE workforce contracts, Emirates ID/Visa monitoring, Emiratisation, EOSB gratuity & WPS SIF preparation.
+          </p>
+        </div>
+        <Link to="/identity" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-900 px-3.5 py-2 text-xs font-medium text-sky-300 hover:bg-navy-800">
+          <ShieldCheck className="h-3.5 w-3.5" /> System Users & RBAC Matrix
+        </Link>
+      </div>
+
+      {summary && (
+        <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5 text-[11px] text-slate-300">
+          {summary.compliance_disclaimer}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {[
+          { label: "Active Workforce", val: `${summary?.total_employees ?? 0} Staff` },
+          { label: "Emiratisation Ratio", val: `${summary?.emiratisation_pct ?? 0}% (${summary?.emirati_nationals ?? 0})` },
+          { label: "Monthly Gross Payroll", val: `AED ${(summary?.monthly_gross_payroll_aed ?? 0).toLocaleString("en-AE")}` },
+          { label: "Expiring IDs/Visas (45d)", val: `${summary?.expiring_documents_45d.length ?? 0} Alerts` },
+        ].map((k) => (
+          <div key={k.label} className="rounded-xl border border-slate-800 bg-navy-900/90 p-4">
+            <div className="text-xs text-slate-400">{k.label}</div>
+            <div className="mt-2 text-lg font-bold text-white font-mono">{k.val}</div>
+          </div>
+        ))}
+      </div>
+
+      {(summary?.expiring_documents_45d.length ?? 0) > 0 && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-200 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+          <span>
+            Expiring within 45 days: {summary?.expiring_documents_45d.map((d) => `${d.full_name} (EID ${d.emirates_id_expiry})`).join(" • ")}
+          </span>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-slate-800 pb-3">
+        {[
+          { id: "employees", label: "Employees & EOSB" },
+          { id: "leaves", label: "Leave Approvals" },
+          { id: "payroll", label: "UAE WPS Payroll Prep" },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id as typeof tab)}
+            className={`rounded-lg px-3.5 py-2 text-xs font-medium ${tab === t.id ? "bg-navy-800 text-gold-400 border border-gold-500/30" : "text-slate-400 hover:text-white"}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "employees" && (
+        <div className="space-y-4">
+          {eosbResult && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs">
+              <div className="font-semibold text-emerald-300">
+                EOSB Gratuity Estimate — {eosbResult.full_name}: AED {eosbResult.estimated_gratuity_aed.toLocaleString("en-AE")} ({eosbResult.years_of_service} yrs)
+              </div>
+              <div className="text-[11px] text-slate-300 mt-1">{eosbResult.rule_basis}</div>
+            </div>
+          )}
+
+          <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 overflow-x-auto">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white mb-3">
+              <Users className="h-4 w-4 text-gold-400" /> Employee Compliance Registry ({employees.length})
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                <tr>
+                  <th className="py-2 px-3">Code</th>
+                  <th className="py-2 px-3">Employee</th>
+                  <th className="py-2 px-3">Nationality</th>
+                  <th className="py-2 px-3">Emirates ID Exp.</th>
+                  <th className="py-2 px-3">Visa Exp.</th>
+                  <th className="py-2 px-3">Gross (AED)</th>
+                  <th className="py-2 px-3">EOSB</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {employees.map((e) => (
+                  <tr key={e.id}>
+                    <td className="py-2.5 px-3 font-mono text-gold-400">{e.employee_code}</td>
+                    <td className="py-2.5 px-3">
+                      <div className="font-medium text-white">{e.full_name}</div>
+                      <div className="text-[11px] text-slate-400">{e.job_title}</div>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span className={`rounded px-2 py-0.5 text-[10px] ${e.is_emirati ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>
+                        {e.nationality}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-slate-300">{e.emirates_id_expiry}</td>
+                    <td className="py-2.5 px-3 font-mono text-slate-400">{e.visa_expiry ?? "UAE National"}</td>
+                    <td className="py-2.5 px-3 font-mono text-white">AED {(Number(e.basic_salary_aed) + Number(e.allowances_aed)).toLocaleString("en-AE")}</td>
+                    <td className="py-2.5 px-3">
+                      <button onClick={() => fetchEosb(e.id)} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[10px] text-sky-300 hover:bg-navy-800">
+                        <Calculator className="h-3 w-3" /> Calc EOSB
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === "leaves" && (
+        <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
+          <h2 className="text-sm font-semibold text-white mb-3">Leave Requests ({leaves.length})</h2>
+          <div className="space-y-2.5">
+            {leaves.map((l) => (
+              <div key={l.id} className="rounded-lg border border-slate-800 bg-navy-950/60 p-3 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <div className="font-semibold text-white capitalize">{l.leave_type} Leave • {l.days_count} day(s)</div>
+                  <div className="text-[11px] text-slate-400">{l.start_date} → {l.end_date} • {l.reason}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] uppercase font-mono text-sky-300">{l.status}</span>
+                  {l.status === "pending" && hasPermission("hr:write") && (
+                    <>
+                      <button onClick={() => decideLeave.mutate({ id: l.id, decision: "approved" })} className="rounded bg-emerald-500/20 px-2 py-1 text-[10px] text-emerald-300">Approve</button>
+                      <button onClick={() => decideLeave.mutate({ id: l.id, decision: "rejected" })} className="rounded bg-rose-500/20 px-2 py-1 text-[10px] text-rose-300">Reject</button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === "payroll" && (
+        <div className="space-y-4">
+          {hasPermission("hr:write") && (
+            <button onClick={() => prepareWps.mutate()} className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-4 py-2 text-xs font-semibold text-navy-950">
+              <FileText className="h-3.5 w-3.5" /> Prepare Current Month WPS SIF File
+            </button>
+          )}
+          {payrollRuns.map((pr) => (
+            <div key={pr.id} className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-white">Payroll Period {pr.period_month} • {pr.employee_count} Staff</span>
+                <span className="font-mono text-gold-400">Net AED {pr.total_net_aed.toLocaleString("en-AE")} • {pr.wps_validation_status}</span>
+              </div>
+              <pre className="rounded-lg bg-navy-950 border border-slate-800 p-3 text-[11px] font-mono text-emerald-300 overflow-x-auto">
+                {pr.wps_sif_preview}
+              </pre>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
