@@ -1,4 +1,17 @@
+from app.models.ai import (
+    AiAgentRun,
+    AiKnowledgeChunk,
+    ExternalConnector,
+    IntegrationSyncLog,
+)
 from app.models.audit import AuditLog
+from app.models.automation import (
+    ApprovalRequest,
+    AutomationExecution,
+    AutomationWorkflow,
+    DocumentRecord,
+)
+from app.models.hr import HrAttendanceLog, HrEmployee, HrLeaveRequest, HrPayrollRun
 from app.models.identity import (
     Permission,
     RefreshToken,
@@ -8,18 +21,56 @@ from app.models.identity import (
     UserBranchAccess,
     UserCompanyRole,
 )
+from app.models.operations import (
+    CrmCustomer,
+    CrmInteraction,
+    CrmOpportunity,
+    FinanceInvoice,
+    FinancePayment,
+    FleetIncident,
+    FleetVehicle,
+    ProcurementPart,
+    ProcurementPurchaseOrder,
+    ProcurementSupplier,
+    RentalContract,
+    WorkshopJobCard,
+)
 from app.models.organization import Branch, Company, Department
 
 __all__ = [
+    "AiAgentRun",
+    "AiKnowledgeChunk",
+    "ApprovalRequest",
     "AuditLog",
+    "AutomationExecution",
+    "AutomationWorkflow",
     "Branch",
     "Company",
+    "CrmCustomer",
+    "CrmInteraction",
+    "CrmOpportunity",
     "Department",
+    "DocumentRecord",
+    "ExternalConnector",
+    "FinanceInvoice",
+    "FinancePayment",
+    "FleetIncident",
+    "FleetVehicle",
+    "HrAttendanceLog",
+    "HrEmployee",
+    "HrLeaveRequest",
+    "HrPayrollRun",
+    "IntegrationSyncLog",
     "Permission",
+    "ProcurementPart",
+    "ProcurementPurchaseOrder",
+    "ProcurementSupplier",
     "RefreshToken",
+    "RentalContract",
     "Role",
     "RolePermission",
     "User",
     "UserBranchAccess",
     "UserCompanyRole",
+    "WorkshopJobCard",
 ]

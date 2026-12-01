@@ -45,6 +45,25 @@ class Settings(BaseSettings):
     DEFAULT_VAT_RATE: float = 5.00
     DEFAULT_TIMEZONE: str = "Asia/Dubai"
 
+    # External Integrations (Optional / Sandbox fallback when unset)
+    ODOO_URL: str | None = None
+    ODOO_DB: str | None = None
+    ODOO_USERNAME: str | None = None
+    ODOO_API_KEY: str | None = None
+
+    SAP_BASE_URL: str | None = None
+    SAP_CLIENT_ID: str | None = None
+
+    N8N_WEBHOOK_BASE_URL: str | None = None
+    N8N_WEBHOOK_SECRET: str = "dev-n8n-hmac-secret-change-me"
+
+    MONGODB_URL: str | None = None
+    LLM_API_BASE: str | None = None
+    LLM_API_KEY: str | None = None
+    LLM_MODEL: str = "gpt-4o-mini"
+
+    UPLOAD_DIR: str = "/tmp/mobilityos_uploads"
+
     @field_validator("JWT_SECRET_KEY")
     @classmethod
     def reject_default_secret_in_production(cls, value: str, info) -> str:
