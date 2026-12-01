@@ -1,0 +1,277 @@
+from dataclasses import dataclass
+from uuid import UUID
+
+from fastapi import Depends, Header, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+import jwt
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.exceptions import AppError
+from app.core.security import decode_token
+from app.db.session import get_db
+from app.models.identity import Role, User, UserBranchAccess, UserCompanyRole
+from app.models.organization import Branch, Company
+from app.services.audit_service import record_audit_event
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+@dataclass
+class TenantContext:
+    """Resolved request-scoped tenant, branch, and RBAC context."""
+
+    user: User
+    company: Company
+    role: Role
+    permissions: set[str]
+    scope_all_branches: bool
+    allowed_branch_ids: set[UUID]
+    active_branch: Branch | None
+    ip_address: str | None
+    user_agent: str | None
+
+    def has_permission(self, permission_code: str) -> bool:
+        return self.user.is_superadmin or permission_code in self.permissions
+
+
+def _parse_uuid(raw: str | None, header_name: str) -> UUID | None:
+    if not raw:
+        return None
+    try:
+        return UUID(raw)
+    except ValueError as exc:
+        raise AppError(
+            code="INVALID_HEADER_UUID",
+            message=f"Header {header_name} must be a valid UUID.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        ) from exc
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    if credentials is None or not credentials.credentials:
+        raise AppError(
+            code="AUTHENTICATION_REQUIRED",
+            message="Valid Bearer authentication token is required.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+    try:
+        payload = decode_token(credentials.credentials)
+    except jwt.PyJWTError as exc:
+        raise AppError(
+            code="INVALID_TOKEN",
+            message="Access token is invalid or expired.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        ) from exc
+
+    if payload.get("type") != "access":
+        raise AppError(
+            code="INVALID_TOKEN_TYPE",
+            message="Expected an access token.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    try:
+        user_id = UUID(payload["sub"])
+    except (KeyError, ValueError) as exc:
+        raise AppError(
+            code="INVALID_TOKEN_SUBJECT",
+            message="Token subject is malformed.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        ) from exc
+
+    user = await db.scalar(select(User).where(User.id == user_id, User.is_active.is_(True)))
+    if user is None:
+        raise AppError(
+            code="USER_INACTIVE_OR_NOT_FOUND",
+            message="Authenticated user account is inactive or missing.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+    return user
+
+
+async def get_tenant_context(
+    request: Request,
+    user: User = Depends(get_current_user),
+    x_company_id: str | None = Header(default=None, alias="X-Company-Id"),
+    x_branch_id: str | None = Header(default=None, alias="X-Branch-Id"),
+    db: AsyncSession = Depends(get_db),
+) -> TenantContext:
+    ip_address = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+
+    requested_company_id = _parse_uuid(x_company_id, "X-Company-Id")
+    requested_branch_id = _parse_uuid(x_branch_id, "X-Branch-Id")
+
+    memberships = (
+        await db.scalars(
+            select(UserCompanyRole)
+            .where(UserCompanyRole.user_id == user.id, UserCompanyRole.is_active.is_(True))
+            .options(selectinload(UserCompanyRole.role).selectinload(Role.permissions))
+        )
+    ).all()
+
+    if not memberships and not user.is_superadmin:
+        raise AppError(
+            code="NO_COMPANY_MEMBERSHIP",
+            message="User is not assigned to any active operating company.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    selected_membership: UserCompanyRole | None = None
+    if requested_company_id is not None:
+        for membership in memberships:
+            if membership.company_id == requested_company_id:
+                selected_membership = membership
+                break
+        if selected_membership is None and not user.is_superadmin:
+            await record_audit_event(
+                db,
+                action="security:tenant_violation",
+                resource_type="company",
+                resource_id=requested_company_id,
+                status="denied",
+                actor_user_id=user.id,
+                actor_email=user.email,
+                company_id=requested_company_id,
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+            await db.commit()
+            raise AppError(
+                code="TENANT_ACCESS_DENIED",
+                message="You do not have access to the requested company.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+    else:
+        default_memberships = [m for m in memberships if m.is_default]
+        selected_membership = default_memberships[0] if default_memberships else (
+            memberships[0] if memberships else None
+        )
+
+    target_company_id = (
+        requested_company_id
+        if requested_company_id is not None
+        else (selected_membership.company_id if selected_membership else None)
+    )
+    if target_company_id is None:
+        company = await db.scalar(select(Company).where(Company.is_active.is_(True)).limit(1))
+    else:
+        company = await db.scalar(
+            select(Company).where(Company.id == target_company_id, Company.is_active.is_(True))
+        )
+
+    if company is None:
+        raise AppError(
+            code="COMPANY_NOT_FOUND",
+            message="Target operating company was not found or is inactive.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    if selected_membership is not None:
+        role = selected_membership.role
+        permissions = {p.code for p in role.permissions}
+        scope_all_branches = selected_membership.scope_all_branches or user.is_superadmin
+    else:
+        # Superadmin accessing a company without an explicit UserCompanyRole row
+        role = await db.scalar(select(Role).order_by(Role.hierarchy_level.desc()).limit(1))
+        if role is None:
+            raise AppError(
+                code="RBAC_NOT_INITIALIZED",
+                message="System roles have not been initialized.",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        permissions = set()
+        scope_all_branches = True
+
+    company_branches = (
+        await db.scalars(
+            select(Branch).where(Branch.company_id == company.id, Branch.is_active.is_(True))
+        )
+    ).all()
+    company_branch_map = {b.id: b for b in company_branches}
+
+    if scope_all_branches:
+        allowed_branch_ids = set(company_branch_map.keys())
+    else:
+        explicit_branch_ids = (
+            await db.scalars(
+                select(UserBranchAccess.branch_id).where(
+                    UserBranchAccess.user_id == user.id,
+                    UserBranchAccess.company_id == company.id,
+                )
+            )
+        ).all()
+        allowed_branch_ids = {bid for bid in explicit_branch_ids if bid in company_branch_map}
+
+    active_branch: Branch | None = None
+    if requested_branch_id is not None:
+        if requested_branch_id not in allowed_branch_ids:
+            await record_audit_event(
+                db,
+                action="security:branch_violation",
+                resource_type="branch",
+                resource_id=requested_branch_id,
+                status="denied",
+                actor_user_id=user.id,
+                actor_email=user.email,
+                company_id=company.id,
+                branch_id=requested_branch_id,
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+            await db.commit()
+            raise AppError(
+                code="BRANCH_ACCESS_DENIED",
+                message="You do not have access to the requested branch.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        active_branch = company_branch_map[requested_branch_id]
+
+    return TenantContext(
+        user=user,
+        company=company,
+        role=role,
+        permissions=permissions,
+        scope_all_branches=scope_all_branches,
+        allowed_branch_ids=allowed_branch_ids,
+        active_branch=active_branch,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+
+
+def require_permission(permission_code: str):
+    """Dependency enforcing a specific RBAC permission within the resolved TenantContext."""
+
+    async def _guard(
+        ctx: TenantContext = Depends(get_tenant_context),
+        db: AsyncSession = Depends(get_db),
+    ) -> TenantContext:
+        if not ctx.has_permission(permission_code):
+            await record_audit_event(
+                db,
+                action="security:permission_denied",
+                resource_type="permission",
+                resource_id=permission_code,
+                status="denied",
+                actor_user_id=ctx.user.id,
+                actor_email=ctx.user.email,
+                company_id=ctx.company.id,
+                branch_id=ctx.active_branch.id if ctx.active_branch else None,
+                ip_address=ctx.ip_address,
+                user_agent=ctx.user_agent,
+            )
+            await db.commit()
+            raise AppError(
+                code="PERMISSION_DENIED",
+                message=f"Missing required permission: {permission_code}",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        return ctx
+
+    return _guard
