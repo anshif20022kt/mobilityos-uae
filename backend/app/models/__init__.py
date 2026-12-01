@@ -36,14 +36,25 @@ from app.models.operations import (
     WorkshopJobCard,
 )
 from app.models.organization import Branch, Company, Department
+from app.models.platform_r16 import (
+    ApprovalPolicy,
+    BackgroundJobRun,
+    ErpSyncQueueItem,
+    IdempotencyRecord,
+    TenantConfiguration,
+    UserSecuritySetting,
+    WorkflowSagaExecution,
+)
 
 __all__ = [
     "AiAgentRun",
     "AiKnowledgeChunk",
+    "ApprovalPolicy",
     "ApprovalRequest",
     "AuditLog",
     "AutomationExecution",
     "AutomationWorkflow",
+    "BackgroundJobRun",
     "Branch",
     "Company",
     "CrmCustomer",
@@ -51,6 +62,7 @@ __all__ = [
     "CrmOpportunity",
     "Department",
     "DocumentRecord",
+    "ErpSyncQueueItem",
     "ExternalConnector",
     "FinanceInvoice",
     "FinancePayment",
@@ -60,6 +72,7 @@ __all__ = [
     "HrEmployee",
     "HrLeaveRequest",
     "HrPayrollRun",
+    "IdempotencyRecord",
     "IntegrationSyncLog",
     "Permission",
     "ProcurementPart",
@@ -69,8 +82,11 @@ __all__ = [
     "RentalContract",
     "Role",
     "RolePermission",
+    "TenantConfiguration",
     "User",
     "UserBranchAccess",
     "UserCompanyRole",
+    "UserSecuritySetting",
+    "WorkflowSagaExecution",
     "WorkshopJobCard",
 ]

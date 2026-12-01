@@ -11,6 +11,7 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, request_id_ctx
+from app.core.rate_limit import rate_limit_middleware
 from app.db.session import engine
 
 logger = logging.getLogger("mobilityos.http")
@@ -40,6 +41,10 @@ def create_application() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def apply_rate_limit(request: Request, call_next):
+        return await rate_limit_middleware(request, call_next)
 
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next):

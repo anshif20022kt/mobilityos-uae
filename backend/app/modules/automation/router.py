@@ -548,3 +548,32 @@ async def decide_approval(
     )
     await db.commit()
     return {"id": str(app_req.id), "status": app_req.status}
+
+
+@automation_router.post("/approvals/{approval_id}/escalate", summary="Escalate pending approval to Group Executive tier")
+async def escalate_approval(
+    approval_id: UUID,
+    ctx: TenantContext = Depends(require_permission("automation:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    app_req = await db.scalar(
+        select(ApprovalRequest).where(
+            ApprovalRequest.id == approval_id,
+            ApprovalRequest.company_id == ctx.company.id,
+        )
+    )
+    if app_req is None:
+        raise AppError(code="APPROVAL_NOT_FOUND", message="Approval request not found.", status_code=404)
+    app_req.payload = {**app_req.payload, "escalated": True, "escalated_by": ctx.user.email}
+    await record_audit_event(
+        db,
+        action="automation:approval_escalated",
+        resource_type="approval_request",
+        resource_id=app_req.id,
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        branch_id=app_req.branch_id,
+    )
+    await db.commit()
+    return {"id": str(app_req.id), "escalated": True}

@@ -53,6 +53,7 @@ testpaths = [
     "app/modules/hr/tests",
     "app/modules/automation/tests",
     "app/modules/ai_agents/tests",
+    "app/modules/orchestration/tests",
 ]
 
 [tool.ruff]

@@ -27,16 +27,20 @@ from app.models.ai import (
     IntegrationSyncLog,
 )
 from app.models.automation import ApprovalRequest, DocumentRecord
+from app.models.hr import HrEmployee
 from app.models.operations import (
     CrmCustomer,
     CrmOpportunity,
     FinanceInvoice,
     FleetVehicle,
+    ProcurementPart,
     ProcurementPurchaseOrder,
     ProcurementSupplier,
     RentalContract,
     WorkshopJobCard,
 )
+from app.models.platform_r16 import ErpSyncQueueItem
+from app.modules.ai_agents.erp_adapters import get_erp_adapter
 from app.modules.operations.helpers import apply_branch_scope
 from app.services.audit_service import record_audit_event
 
@@ -671,3 +675,292 @@ async def list_sync_logs(
         }
         for l_row in rows
     ]
+
+
+# --- Release 1.6: 4 Specialized Cross-Module Intelligence Suites ---
+INTELLIGENCE_SUITES: dict[str, dict[str, str]] = {
+    "executive_decision_intel": {
+        "title": "Executive Decision Intelligence",
+        "permission": "dashboard:read",
+        "description": "Cross-module capital allocation, fleet utilization, AR exposure & approval bottleneck synthesis.",
+    },
+    "procurement_risk_intel": {
+        "title": "Procurement Risk Intelligence",
+        "permission": "procurement:read",
+        "description": "Supplier SLA/risk scoring, spare-part stockout exposure & pending PO value analysis.",
+    },
+    "compliance_intel": {
+        "title": "Compliance Intelligence",
+        "permission": "audit:read",
+        "description": "UAE Emirates ID/Visa/Mulkiya expiry posture, OCR mismatch flags & PDPL/VAT readiness.",
+    },
+    "revenue_optimization_intel": {
+        "title": "Revenue Optimization Intelligence",
+        "permission": "crm:read",
+        "description": "Rental yield per vehicle, pipeline weighted AED forecast & churn-risk retention prioritization.",
+    },
+}
+
+
+@ai_router.get("/intelligence-suites", summary="List Release 1.6 cross-module intelligence suites")
+async def list_intelligence_suites(
+    ctx: TenantContext = Depends(require_permission("ai:read")),
+) -> list[dict]:
+    return [
+        {
+            "suite_id": sid,
+            "title": meta["title"],
+            "description": meta["description"],
+            "required_permission": meta["permission"],
+            "authorized": ctx.has_permission(meta["permission"]),
+        }
+        for sid, meta in INTELLIGENCE_SUITES.items()
+    ]
+
+
+@ai_router.post("/intelligence-suites/{suite_id}", summary="Run Release 1.6 cross-module intelligence suite")
+async def run_intelligence_suite(
+    suite_id: str,
+    ctx: TenantContext = Depends(require_permission("ai:execute")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    meta = INTELLIGENCE_SUITES.get(suite_id)
+    if meta is None:
+        raise AppError(code="UNKNOWN_SUITE", message="Unknown intelligence suite.", status_code=404)
+    if not ctx.has_permission(meta["permission"]):
+        raise AppError(code="PERMISSION_DENIED", message=f"Missing {meta['permission']}", status_code=403)
+
+    rag_cites = await _retrieve_rag(ctx, db, meta["description"])
+    recommendations: list[str] = []
+    metrics: dict[str, Any] = {}
+    confidence = 88.0
+
+    if suite_id == "executive_decision_intel":
+        vehicles = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
+        invoices = (await db.scalars(apply_branch_scope(select(FinanceInvoice), FinanceInvoice, ctx))).all()
+        approvals = (await db.scalars(select(ApprovalRequest).where(ApprovalRequest.company_id == ctx.company.id, ApprovalRequest.status == "pending"))).all()
+        util = round(sum(1 for v in vehicles if v.status == "rented") / max(1, len(vehicles)) * 100, 1)
+        overdue_aed = round(sum(float(i.total_aed - i.paid_aed) for i in invoices if i.status == "overdue"), 2)
+        metrics = {"fleet_utilization_pct": util, "overdue_ar_aed": overdue_aed, "pending_human_approvals": len(approvals)}
+        recommendations = [
+            f"Prioritize collection on AED {overdue_aed:,.2f} overdue AR via approved Finance escalation.",
+            f"Clear {len(approvals)} pending human approval item(s) to unblock PO/workflow throughput.",
+            f"Current fleet utilization is {util}%; rebalance idle available vehicles toward Dubai/Abu Dhabi peak demand.",
+        ]
+    elif suite_id == "procurement_risk_intel":
+        sups = (await db.scalars(apply_branch_scope(select(ProcurementSupplier), ProcurementSupplier, ctx))).all()
+        parts = (await db.scalars(apply_branch_scope(select(ProcurementPart), ProcurementPart, ctx))).all()
+        pos = (await db.scalars(apply_branch_scope(select(ProcurementPurchaseOrder), ProcurementPurchaseOrder, ctx))).all()
+        low_parts = [p.sku for p in parts if p.stock_qty <= p.reorder_level]
+        high_risk_sups = [s.name for s in sups if float(s.risk_score) >= 22.0]
+        metrics = {"suppliers_count": len(sups), "low_stock_skus": low_parts, "pending_pos": sum(1 for p in pos if p.status == "pending_approval")}
+        recommendations = [
+            f"Reorder {len(low_parts)} low-stock spare part SKU(s): {', '.join(low_parts) or 'None'}.",
+            f"Review SLA backup vendors for elevated risk suppliers: {', '.join(high_risk_sups) or 'None'}.",
+        ]
+    elif suite_id == "compliance_intel":
+        emps = (await db.scalars(apply_branch_scope(select(HrEmployee), HrEmployee, ctx))).all()
+        vehs = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
+        docs = (await db.scalars(select(DocumentRecord).where(DocumentRecord.company_id == ctx.company.id))).all()
+        horizon = date.today() + timedelta(days=30)
+        exp_emp = sum(1 for e in emps if e.emirates_id_expiry <= horizon or (e.visa_expiry and e.visa_expiry <= horizon))
+        exp_veh = sum(1 for v in vehs if v.mulkiya_expiry <= horizon or v.insurance_expiry <= horizon)
+        doc_flags = sum(1 for d in docs if d.mismatches or d.missing_fields)
+        metrics = {"expiring_employee_ids_30d": exp_emp, "expiring_vehicle_docs_30d": exp_veh, "flagged_ocr_documents": doc_flags}
+        recommendations = [
+            f"Renew {exp_emp} employee Emirates ID/Visa document(s) expiring within 30 days.",
+            f"Schedule RTA/TAMM Mulkiya & insurance renewal for {exp_veh} fleet unit(s).",
+            f"Resolve {doc_flags} OCR mismatch/missing-field document(s) before ERP posting.",
+        ]
+    else:  # revenue_optimization_intel
+        opps = (await db.scalars(apply_branch_scope(select(CrmOpportunity), CrmOpportunity, ctx))).all()
+        custs = (await db.scalars(apply_branch_scope(select(CrmCustomer), CrmCustomer, ctx))).all()
+        vehs = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
+        weighted_pipe = round(sum(float(o.estimated_value_aed) * (o.probability_pct / 100.0) for o in opps if o.stage not in ("won", "lost")), 2)
+        avail_daily = round(sum(float(v.daily_rate_aed) for v in vehs if v.status == "available"), 2)
+        at_risk = [c.name for c in custs if float(c.churn_risk_score) >= 25.0]
+        metrics = {"weighted_pipeline_aed": weighted_pipe, "idle_daily_rate_capacity_aed": avail_daily, "at_risk_accounts": at_risk}
+        recommendations = [
+            f"Converting weighted pipeline offers AED {weighted_pipe:,.2f} projected revenue.",
+            f"Idle available fleet represents AED {avail_daily:,.2f}/day untapped yield; deploy corporate lease promotions.",
+            f"Trigger retention outreach for {len(at_risk)} elevated churn account(s).",
+        ]
+
+    await record_audit_event(
+        db,
+        action="ai:intelligence_suite_executed",
+        resource_type="ai_intelligence_suite",
+        resource_id=suite_id,
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        after_state=metrics,
+    )
+    await db.commit()
+    return {
+        "suite_id": suite_id,
+        "title": meta["title"],
+        "confidence_score": confidence,
+        "metrics": metrics,
+        "recommendations": recommendations,
+        "citations": rag_cites,
+        "human_approval_required_for_execution": True,
+    }
+
+
+# --- Release 1.6: ERP Sync Queue, Mappings, Retry & Conflict Resolution ---
+class EnqueueErpSyncRequest(BaseModel):
+    provider: str = "odoo"
+    entity_type: str = "invoice"
+    entity_id: UUID
+
+
+class ResolveConflictRequest(BaseModel):
+    resolution: str = "accept_local"
+
+
+@integrations_router.get("/erp/mappings/{provider}/{entity_type}/{entity_id}")
+async def preview_erp_mapping(
+    provider: str,
+    entity_type: str,
+    entity_id: UUID,
+    ctx: TenantContext = Depends(require_permission("integrations:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    adapter = get_erp_adapter(provider)
+    if entity_type == "invoice":
+        inv = await db.scalar(apply_branch_scope(select(FinanceInvoice).where(FinanceInvoice.id == entity_id), FinanceInvoice, ctx))
+        if not inv:
+            raise AppError(code="INVOICE_NOT_FOUND", message="Invoice not found.", status_code=404)
+        mapped = adapter.map_invoice({
+            "invoice_number": inv.invoice_number,
+            "invoice_type": inv.invoice_type,
+            "issue_date": inv.issue_date,
+            "due_date": inv.due_date,
+            "subtotal_aed": inv.subtotal_aed,
+            "vat_amount_aed": inv.vat_amount_aed,
+            "total_aed": inv.total_aed,
+            "vat_rate": inv.vat_rate,
+        })
+    elif entity_type == "customer":
+        cust = await db.scalar(apply_branch_scope(select(CrmCustomer).where(CrmCustomer.id == entity_id), CrmCustomer, ctx))
+        if not cust:
+            raise AppError(code="CUSTOMER_NOT_FOUND", message="Customer not found.", status_code=404)
+        mapped = adapter.map_customer({
+            "name": cust.name,
+            "customer_type": cust.customer_type,
+            "trn": cust.trn,
+            "email": cust.email,
+            "phone": cust.phone,
+            "emirate": cust.emirate,
+        })
+    else:
+        raise AppError(code="UNSUPPORTED_ENTITY", message="Supported mapping types: invoice, customer.", status_code=400)
+
+    return {"provider": provider, "live_configured": adapter.is_live_configured(), "mapped_payload": mapped}
+
+
+@integrations_router.get("/sync-queue")
+async def list_erp_sync_queue(
+    ctx: TenantContext = Depends(require_permission("integrations:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    rows = (
+        await db.scalars(
+            select(ErpSyncQueueItem)
+            .where(ErpSyncQueueItem.company_id == ctx.company.id)
+            .order_by(desc(ErpSyncQueueItem.created_at))
+            .limit(40)
+        )
+    ).all()
+    return [
+        {
+            "id": str(q.id),
+            "provider": q.provider,
+            "entity_type": q.entity_type,
+            "entity_id": q.entity_id,
+            "status": q.status,
+            "attempts": q.attempts,
+            "conflict_reason": q.conflict_reason,
+            "last_error": q.last_error,
+            "mapping_payload": q.mapping_payload,
+            "created_at": q.created_at.isoformat(),
+        }
+        for q in rows
+    ]
+
+
+@integrations_router.post("/sync-queue/enqueue", status_code=status.HTTP_201_CREATED)
+async def enqueue_erp_sync(
+    payload: EnqueueErpSyncRequest,
+    ctx: TenantContext = Depends(require_permission("integrations:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    preview = await preview_erp_mapping(payload.provider, payload.entity_type, payload.entity_id, ctx, db)
+    adapter = get_erp_adapter(payload.provider)
+    dispatch = adapter.dispatch_sandbox_or_live(payload.entity_type, preview["mapped_payload"])
+    item = ErpSyncQueueItem(
+        company_id=ctx.company.id,
+        provider=payload.provider,
+        entity_type=payload.entity_type,
+        entity_id=str(payload.entity_id),
+        mapping_payload=preview["mapped_payload"],
+        status=dispatch["status"],
+        attempts=1,
+        last_error=None if dispatch["live_configured"] else "Sandbox mode: live ERP credentials not set",
+    )
+    db.add(item)
+    await db.commit()
+    return {"id": str(item.id), "status": item.status, "message": dispatch["message"]}
+
+
+@integrations_router.post("/sync-queue/{item_id}/retry")
+async def retry_erp_sync(
+    item_id: UUID,
+    ctx: TenantContext = Depends(require_permission("integrations:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    item = await db.scalar(
+        select(ErpSyncQueueItem).where(ErpSyncQueueItem.id == item_id, ErpSyncQueueItem.company_id == ctx.company.id)
+    )
+    if item is None:
+        raise AppError(code="SYNC_ITEM_NOT_FOUND", message="Sync queue item not found.", status_code=404)
+    item.attempts += 1
+    if item.attempts > 3:
+        item.status = "dead_letter"
+        item.last_error = "Exceeded max retry attempts (3); moved to dead-letter queue."
+    else:
+        adapter = get_erp_adapter(item.provider)
+        dispatch = adapter.dispatch_sandbox_or_live(item.entity_type, item.mapping_payload)
+        item.status = dispatch["status"]
+    await db.commit()
+    return {"id": str(item.id), "attempts": item.attempts, "status": item.status}
+
+
+@integrations_router.post("/sync-queue/{item_id}/resolve-conflict")
+async def resolve_erp_conflict(
+    item_id: UUID,
+    payload: ResolveConflictRequest,
+    ctx: TenantContext = Depends(require_permission("integrations:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    item = await db.scalar(
+        select(ErpSyncQueueItem).where(ErpSyncQueueItem.id == item_id, ErpSyncQueueItem.company_id == ctx.company.id)
+    )
+    if item is None:
+        raise AppError(code="SYNC_ITEM_NOT_FOUND", message="Sync queue item not found.", status_code=404)
+    item.conflict_reason = None
+    adapter = get_erp_adapter(item.provider)
+    item.status = "queued" if adapter.is_live_configured() else "sandbox_simulated"
+    await record_audit_event(
+        db,
+        action="integrations:conflict_resolved",
+        resource_type="erp_sync_queue",
+        resource_id=item.id,
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        after_state={"resolution": payload.resolution, "status": item.status},
+    )
+    await db.commit()
+    return {"id": str(item.id), "status": item.status}
