@@ -20,16 +20,16 @@ router = APIRouter(prefix="/dashboard", tags=["Executive Command Centre"])
 
 PLATFORM_MODULES: list[tuple[str, str, str, str, str]] = [
     ("executive", "Executive Command Centre", "R1", "active", "Group & Emirate KPI overview and operational posture"),
-    ("crm", "CRM & Customer Intelligence", "R2", "planned", "Corporate accounts, fleet tenders, and sales pipeline"),
-    ("fleet", "Fleet & Asset Management", "R2", "planned", "Vehicle registry, Mulkiya/Salik tracking, and utilization"),
-    ("rentals", "Rental & Contract Management", "R2", "planned", "Daily/monthly rentals and corporate lease contracts"),
-    ("finance", "Finance & Accounting (Odoo ERP)", "R2", "planned", "Odoo GL/AR/AP integration, AED invoicing, UAE VAT"),
-    ("maintenance", "Maintenance & Workshop", "R3", "planned", "Job cards, preventive service schedules, and bay utilization"),
-    ("procurement", "Procurement & Suppliers", "R3", "planned", "Spare parts vendors, PO approvals, and stock control"),
-    ("hr", "HR & Workforce Management", "R1", "active", "Department cost centers, employee roles, and branch scopes"),
-    ("documents", "Intelligent Document Processing", "R4", "planned", "OCR ingestion for Emirates ID, trade licences, and invoices"),
-    ("automation", "Workflow Automation Centre", "R3", "planned", "n8n orchestrations, webhook triggers, and escalations"),
-    ("ai_agents", "AI BI & Operations Agents", "R4", "planned", "LangGraph agents with human-in-the-loop approvals"),
+    ("crm", "CRM & Customer Intelligence", "R1.2", "active", "Corporate 360 profiles, pipeline, churn scoring & WhatsApp adapter"),
+    ("fleet", "Fleet & Asset Management", "R1.2", "active", "Vehicle registry, Mulkiya/Salik tracking, transfers & telemetry"),
+    ("rentals", "Rental & Contract Management", "R1.2", "active", "Reservations, contracts, extensions, returns & AED/VAT billing"),
+    ("finance", "Finance & Accounting (Odoo ERP)", "R1.2", "active", "AR/AP, payments, bank reconciliation, UAE 5% VAT & Odoo connector"),
+    ("maintenance", "Maintenance & Workshop", "R1.2", "active", "Job cards, technician costing, warranty & QA signoff"),
+    ("procurement", "Procurement & Suppliers", "R1.2", "active", "Supplier onboarding, PO approvals, GRN & three-way matching"),
+    ("hr", "HR & UAE Compliance", "R1.3", "active", "Employees, shifts, leave, EOSB, Emiratisation & WPS SIF prep"),
+    ("documents", "Intelligent Document Processing", "R1.4", "active", "Arabic/English OCR extraction, mismatch flagging & verification"),
+    ("automation", "Workflow Automation Centre", "R1.4", "active", "n8n signed webhooks, retries, DLQ & human approval queues"),
+    ("ai_agents", "AI BI & Operations Agents", "R1.5", "active", "6 LangGraph agents, RAG citations, Scikit-learn ML & SAP/Odoo Hub"),
     ("admin", "Admin, Security & Audit", "R1", "active", "Multi-company isolation, RBAC, and compliance audit logs"),
 ]
 
