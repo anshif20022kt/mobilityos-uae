@@ -5,7 +5,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
-from app.core.tenancy import TenantContext, require_permission
+from app.core.tenancy import (
+    TenantContext,
+    audit_denied_and_raise,
+    deny_branch_access,
+    require_permission,
+)
 from app.db.session import get_db
 from app.models.identity import UserCompanyRole
 from app.models.organization import Branch, Company, Department
@@ -60,10 +65,14 @@ async def create_company(
     db: AsyncSession = Depends(get_db),
 ) -> CompanyRead:
     if not ctx.user.is_superadmin and ctx.role.hierarchy_level < 100:
-        raise AppError(
+        await audit_denied_and_raise(
+            ctx,
+            db,
+            action="security:permission_denied",
+            resource_type="company",
+            resource_id=payload.code,
             code="INSUFFICIENT_HIERARCHY",
             message="Only Group Executives or Superadmins can register new legal entities.",
-            status_code=status.HTTP_403_FORBIDDEN,
         )
 
     existing = await db.scalar(select(Company).where(Company.code == payload.code))
@@ -103,10 +112,14 @@ async def update_company(
     db: AsyncSession = Depends(get_db),
 ) -> CompanyRead:
     if company_id != ctx.company.id and not ctx.user.is_superadmin:
-        raise AppError(
+        await audit_denied_and_raise(
+            ctx,
+            db,
+            action="security:tenant_violation",
+            resource_type="company",
+            resource_id=str(company_id),
             code="TENANT_ACCESS_DENIED",
             message="Cannot modify a company outside your active tenant context.",
-            status_code=status.HTTP_403_FORBIDDEN,
         )
 
     company = await db.scalar(select(Company).where(Company.id == company_id))
@@ -207,10 +220,12 @@ async def update_branch(
         raise AppError(code="BRANCH_NOT_FOUND", message="Branch not found in active company.", status_code=404)
 
     if not ctx.scope_all_branches and branch.id not in ctx.allowed_branch_ids:
-        raise AppError(
-            code="BRANCH_ACCESS_DENIED",
+        await deny_branch_access(
+            ctx,
+            db,
+            branch.id,
             message="You cannot modify a branch outside your assigned scope.",
-            status_code=status.HTTP_403_FORBIDDEN,
+            persist_branch_fk=True,
         )
 
     before = {"name": branch.name, "manager_name": branch.manager_name, "is_active": branch.is_active}
@@ -277,10 +292,12 @@ async def create_department(
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         if not ctx.scope_all_branches and branch.id not in ctx.allowed_branch_ids:
-            raise AppError(
-                code="BRANCH_ACCESS_DENIED",
+            await deny_branch_access(
+                ctx,
+                db,
+                branch.id,
                 message="You cannot create departments under an unauthorized branch.",
-                status_code=status.HTTP_403_FORBIDDEN,
+                persist_branch_fk=True,
             )
 
     existing = await db.scalar(

@@ -15,7 +15,11 @@ from app.models.operations import (
     FinanceInvoice,
     RentalContract,
 )
-from app.modules.operations.helpers import apply_branch_scope, resolve_target_branch_id
+from app.modules.operations.helpers import (
+    apply_branch_scope,
+    resolve_target_branch_id,
+    validate_scoped_fk,
+)
 from app.modules.operations.schemas import (
     CrmCustomerCreate,
     CrmCustomerRead,
@@ -252,6 +256,14 @@ async def create_interaction(
     )
     if cust is None:
         raise AppError(code="CUSTOMER_NOT_FOUND", message="Customer not found in active scope.", status_code=404)
+    await validate_scoped_fk(
+        db,
+        CrmOpportunity,
+        payload.opportunity_id,
+        ctx,
+        error_code="OPPORTUNITY_NOT_FOUND",
+        error_message="Opportunity not found in active scope.",
+    )
 
     inter = CrmInteraction(
         company_id=ctx.company.id,

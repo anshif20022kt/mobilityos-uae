@@ -11,7 +11,11 @@ from app.core.exceptions import AppError
 from app.core.tenancy import TenantContext, require_permission
 from app.db.session import get_db
 from app.models.hr import HrAttendanceLog, HrEmployee, HrLeaveRequest, HrPayrollRun
-from app.modules.operations.helpers import apply_branch_scope, resolve_target_branch_id
+from app.modules.operations.helpers import (
+    apply_branch_scope,
+    apply_optional_branch_scope,
+    resolve_target_branch_id,
+)
 from app.services.audit_service import record_audit_event
 
 router = APIRouter(prefix="/hr", tags=["HR & UAE Compliance"])
@@ -343,9 +347,12 @@ async def list_payroll_runs(
 ) -> list[dict]:
     rows = (
         await db.scalars(
-            select(HrPayrollRun)
-            .where(HrPayrollRun.company_id == ctx.company.id)
-            .order_by(desc(HrPayrollRun.created_at))
+            apply_optional_branch_scope(
+                select(HrPayrollRun),
+                HrPayrollRun,
+                ctx,
+                allow_company_wide_null=False,
+            ).order_by(desc(HrPayrollRun.created_at))
         )
     ).all()
     return [

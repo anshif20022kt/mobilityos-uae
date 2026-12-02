@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.tenancy import TenantContext
+from app.core.tenancy import TenantContext, apply_audit_scope
 from app.models.audit import AuditLog
 from app.models.identity import Role, UserCompanyRole
 from app.models.organization import Branch, Company, Department
@@ -123,17 +123,14 @@ async def _get_scoped_audit_logs(
 ) -> list[AuditLog]:
     start_dt = datetime.combine(date_from, time.min, tzinfo=UTC)
     end_dt = datetime.combine(date_to, time.max, tzinfo=UTC)
-    conditions = [
-        AuditLog.company_id == ctx.company.id,
-        AuditLog.created_at >= start_dt,
-        AuditLog.created_at <= end_dt,
-    ]
-    if ctx.active_branch is not None:
-        conditions.append((AuditLog.branch_id == ctx.active_branch.id) | (AuditLog.branch_id.is_(None)))
-    elif not ctx.scope_all_branches:
-        conditions.append((AuditLog.branch_id.in_(ctx.allowed_branch_ids)) | (AuditLog.branch_id.is_(None)))
-
-    return list((await db.scalars(select(AuditLog).where(*conditions).order_by(AuditLog.created_at))).all())
+    stmt = apply_audit_scope(
+        select(AuditLog).where(
+            AuditLog.created_at >= start_dt,
+            AuditLog.created_at <= end_dt,
+        ),
+        ctx,
+    )
+    return list((await db.scalars(stmt.order_by(AuditLog.created_at))).all())
 
 
 def _build_meta(

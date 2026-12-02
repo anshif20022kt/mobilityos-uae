@@ -10,7 +10,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
-from app.core.tenancy import TenantContext, require_permission
+from app.core.tenancy import TenantContext, enforce_permission, require_permission
 from app.db.session import get_db
 from app.models.automation import ApprovalRequest, DocumentRecord
 from app.models.hr import HrEmployee, HrPayrollRun
@@ -32,7 +32,7 @@ from app.models.platform_r16 import (
     WorkflowSagaExecution,
 )
 from app.modules.ai_agents.erp_adapters import get_erp_adapter
-from app.modules.operations.helpers import apply_branch_scope
+from app.modules.operations.helpers import apply_branch_scope, apply_optional_branch_scope
 from app.services.audit_service import record_audit_event
 
 router = APIRouter(prefix="/orchestration", tags=["Cross-Module Orchestration"])
@@ -112,8 +112,12 @@ async def list_sagas(
 ) -> list[dict]:
     rows = (
         await db.scalars(
-            select(WorkflowSagaExecution)
-            .where(WorkflowSagaExecution.company_id == ctx.company.id)
+            apply_optional_branch_scope(
+                select(WorkflowSagaExecution),
+                WorkflowSagaExecution,
+                ctx,
+                allow_company_wide_null=False,
+            )
             .order_by(desc(WorkflowSagaExecution.created_at))
             .limit(30)
         )
@@ -139,12 +143,18 @@ async def orchestrate_crm_to_odoo(
     ctx: TenantContext = Depends(require_permission("rentals:write")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    if not (ctx.has_permission("crm:write") and ctx.has_permission("finance:write")):
-        raise AppError(
-            code="PERMISSION_DENIED",
-            message="Cross-module CRM-to-Odoo orchestration requires crm:write, rentals:write, and finance:write.",
-            status_code=403,
-        )
+    await enforce_permission(
+        ctx,
+        db,
+        "crm:write",
+        message="Cross-module CRM-to-Odoo orchestration requires crm:write, rentals:write, and finance:write.",
+    )
+    await enforce_permission(
+        ctx,
+        db,
+        "finance:write",
+        message="Cross-module CRM-to-Odoo orchestration requires crm:write, rentals:write, and finance:write.",
+    )
 
     cached = await _check_idempotency(
         db, ctx.company.id, idempotency_key, "/orchestration/crm-to-odoo", payload.model_dump()
@@ -316,12 +326,18 @@ async def orchestrate_fleet_to_vendor_bill(
     ctx: TenantContext = Depends(require_permission("procurement:approve")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    if not (ctx.has_permission("workshop:write") and ctx.has_permission("finance:write")):
-        raise AppError(
-            code="PERMISSION_DENIED",
-            message="Requires workshop:write, procurement:approve, and finance:write.",
-            status_code=403,
-        )
+    await enforce_permission(
+        ctx,
+        db,
+        "workshop:write",
+        message="Requires workshop:write, procurement:approve, and finance:write.",
+    )
+    await enforce_permission(
+        ctx,
+        db,
+        "finance:write",
+        message="Requires workshop:write, procurement:approve, and finance:write.",
+    )
 
     cached = await _check_idempotency(
         db, ctx.company.id, idempotency_key, "/orchestration/fleet-to-vendor-bill", payload.model_dump()
@@ -547,7 +563,12 @@ async def orchestrate_ocr_to_erp(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     doc = await db.scalar(
-        select(DocumentRecord).where(DocumentRecord.id == payload.document_id, DocumentRecord.company_id == ctx.company.id)
+        apply_optional_branch_scope(
+            select(DocumentRecord).where(DocumentRecord.id == payload.document_id),
+            DocumentRecord,
+            ctx,
+            allow_company_wide_null=True,
+        )
     )
     if doc is None:
         raise AppError(code="DOCUMENT_NOT_FOUND", message="Document not found.", status_code=404)

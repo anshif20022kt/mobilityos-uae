@@ -6,7 +6,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
-from app.core.tenancy import TenantContext, require_permission
+from app.core.tenancy import TenantContext, deny_branch_access, require_permission
 from app.db.session import get_db
 from app.models.operations import FleetIncident, FleetVehicle
 from app.models.organization import Branch
@@ -137,7 +137,13 @@ async def transfer_vehicle(
     if target_branch is None:
         raise AppError(code="INVALID_TARGET_BRANCH", message="Target branch not found in active company.", status_code=400)
     if not ctx.scope_all_branches and target_branch.id not in ctx.allowed_branch_ids:
-        raise AppError(code="BRANCH_ACCESS_DENIED", message="Cannot transfer vehicle to unauthorized branch.", status_code=403)
+        await deny_branch_access(
+            ctx,
+            db,
+            target_branch.id,
+            message="Cannot transfer vehicle to unauthorized branch.",
+            persist_branch_fk=True,
+        )
 
     prev_branch = str(veh.branch_id)
     veh.branch_id = target_branch.id

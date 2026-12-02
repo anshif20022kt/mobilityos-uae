@@ -14,7 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
 from app.core.security import hash_password
-from app.core.tenancy import TenantContext, get_tenant_context, require_permission
+from app.core.tenancy import (
+    TenantContext,
+    apply_audit_scope,
+    get_scoped_company_user_ids,
+    get_tenant_context,
+    require_permission,
+)
 from app.db.session import get_db
 from app.models.audit import AuditLog
 from app.models.identity import RefreshToken
@@ -194,31 +200,39 @@ async def security_posture(
     since_24h = datetime.now(UTC) - timedelta(hours=24)
     failed_logins = (
         await db.scalar(
-            select(func.count())
-            .select_from(AuditLog)
-            .where(
-                AuditLog.company_id == ctx.company.id,
-                AuditLog.action == "auth:login_failed",
-                AuditLog.created_at >= since_24h,
+            apply_audit_scope(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.action == "auth:login_failed", AuditLog.created_at >= since_24h),
+                ctx,
             )
         )
         or 0
     )
     denied_events = (
         await db.scalar(
-            select(func.count())
-            .select_from(AuditLog)
-            .where(
-                AuditLog.company_id == ctx.company.id,
-                AuditLog.status == "denied",
-                AuditLog.created_at >= since_24h,
+            apply_audit_scope(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.status == "denied", AuditLog.created_at >= since_24h),
+                ctx,
             )
         )
         or 0
     )
+    scoped_user_ids = await get_scoped_company_user_ids(db, ctx)
     mfa_enrolled = (
-        await db.scalar(select(func.count()).select_from(UserSecuritySetting).where(UserSecuritySetting.mfa_enabled.is_(True)))
+        await db.scalar(
+            select(func.count(func.distinct(UserSecuritySetting.user_id)))
+            .select_from(UserSecuritySetting)
+            .where(
+                UserSecuritySetting.mfa_enabled.is_(True),
+                UserSecuritySetting.user_id.in_(scoped_user_ids),
+            )
+        )
         or 0
+        if scoped_user_ids
+        else 0
     )
     return {
         "company_code": ctx.company.code,

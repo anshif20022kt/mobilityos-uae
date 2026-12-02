@@ -4,7 +4,12 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.tenancy import TenantContext, require_permission
+from app.core.tenancy import (
+    TenantContext,
+    apply_audit_scope,
+    get_scoped_company_user_ids,
+    require_permission,
+)
 from app.db.session import get_db
 from app.models.audit import AuditLog
 from app.models.identity import UserCompanyRole
@@ -39,7 +44,25 @@ async def get_dashboard_summary(
     ctx: TenantContext = Depends(require_permission("dashboard:read")),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardSummaryResponse:
-    total_companies = await db.scalar(select(func.count()).select_from(Company).where(Company.is_active.is_(True))) or 0
+    if ctx.user.is_superadmin:
+        total_companies = (
+            await db.scalar(select(func.count()).select_from(Company).where(Company.is_active.is_(True)))
+            or 0
+        )
+    else:
+        total_companies = (
+            await db.scalar(
+                select(func.count(func.distinct(UserCompanyRole.company_id)))
+                .select_from(UserCompanyRole)
+                .join(Company, Company.id == UserCompanyRole.company_id)
+                .where(
+                    UserCompanyRole.user_id == ctx.user.id,
+                    UserCompanyRole.is_active.is_(True),
+                    Company.is_active.is_(True),
+                )
+            )
+            or 0
+        )
 
     all_company_branches = (
         await db.scalars(
@@ -69,27 +92,16 @@ async def get_dashboard_summary(
         )
     departments = (await db.scalars(dept_stmt)).all()
 
-    active_users = (
-        await db.scalar(
-            select(func.count())
-            .select_from(UserCompanyRole)
-            .where(
-                UserCompanyRole.company_id == ctx.company.id,
-                UserCompanyRole.is_active.is_(True),
-            )
-        )
-        or 0
-    )
+    active_users = len(await get_scoped_company_user_ids(db, ctx))
 
     since_24h = datetime.now(UTC) - timedelta(hours=24)
     denied_24h = (
         await db.scalar(
-            select(func.count())
-            .select_from(AuditLog)
-            .where(
-                AuditLog.company_id == ctx.company.id,
-                AuditLog.status == "denied",
-                AuditLog.created_at >= since_24h,
+            apply_audit_scope(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.status == "denied", AuditLog.created_at >= since_24h),
+                ctx,
             )
         )
         or 0
@@ -97,17 +109,14 @@ async def get_dashboard_summary(
 
     total_audit = (
         await db.scalar(
-            select(func.count())
-            .select_from(AuditLog)
-            .where(AuditLog.company_id == ctx.company.id)
+            apply_audit_scope(select(func.count()).select_from(AuditLog), ctx)
         )
         or 0
     )
 
     recent_logs = (
         await db.scalars(
-            select(AuditLog)
-            .where(AuditLog.company_id == ctx.company.id)
+            apply_audit_scope(select(AuditLog), ctx)
             .order_by(desc(AuditLog.created_at))
             .limit(8)
         )

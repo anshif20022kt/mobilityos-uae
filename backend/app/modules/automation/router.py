@@ -28,7 +28,11 @@ from app.models.automation import (
     DocumentRecord,
 )
 from app.models.operations import ProcurementPurchaseOrder
-from app.modules.operations.helpers import apply_branch_scope, resolve_target_branch_id
+from app.modules.operations.helpers import (
+    apply_branch_scope,
+    apply_optional_branch_scope,
+    resolve_target_branch_id,
+)
 from app.services.audit_service import record_audit_event
 
 documents_router = APIRouter(prefix="/documents", tags=["Document Intelligence (OCR)"])
@@ -117,11 +121,12 @@ async def list_documents(
     ctx: TenantContext = Depends(require_permission("documents:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    stmt = select(DocumentRecord).where(DocumentRecord.company_id == ctx.company.id)
-    if ctx.active_branch is not None:
-        stmt = stmt.where((DocumentRecord.branch_id == ctx.active_branch.id) | (DocumentRecord.branch_id.is_(None)))
-    elif not ctx.scope_all_branches:
-        stmt = stmt.where((DocumentRecord.branch_id.in_(ctx.allowed_branch_ids)) | (DocumentRecord.branch_id.is_(None)))
+    stmt = apply_optional_branch_scope(
+        select(DocumentRecord),
+        DocumentRecord,
+        ctx,
+        allow_company_wide_null=True,
+    )
 
     rows = (await db.scalars(stmt.order_by(desc(DocumentRecord.created_at)))).all()
     return [
@@ -263,7 +268,12 @@ async def verify_document(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     doc = await db.scalar(
-        select(DocumentRecord).where(DocumentRecord.id == doc_id, DocumentRecord.company_id == ctx.company.id)
+        apply_optional_branch_scope(
+            select(DocumentRecord).where(DocumentRecord.id == doc_id),
+            DocumentRecord,
+            ctx,
+            allow_company_wide_null=True,
+        )
     )
     if doc is None:
         raise AppError(code="DOCUMENT_NOT_FOUND", message="Document not found.", status_code=404)
@@ -431,9 +441,12 @@ async def list_executions(
 ) -> list[dict]:
     rows = (
         await db.scalars(
-            select(AutomationExecution)
-            .where(AutomationExecution.company_id == ctx.company.id)
-            .order_by(desc(AutomationExecution.executed_at))
+            apply_optional_branch_scope(
+                select(AutomationExecution),
+                AutomationExecution,
+                ctx,
+                allow_company_wide_null=False,
+            ).order_by(desc(AutomationExecution.executed_at))
         )
     ).all()
     return [
@@ -458,9 +471,11 @@ async def retry_execution(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     ex = await db.scalar(
-        select(AutomationExecution).where(
-            AutomationExecution.id == exec_id,
-            AutomationExecution.company_id == ctx.company.id,
+        apply_optional_branch_scope(
+            select(AutomationExecution).where(AutomationExecution.id == exec_id),
+            AutomationExecution,
+            ctx,
+            allow_company_wide_null=False,
         )
     )
     if ex is None:
@@ -478,9 +493,12 @@ async def list_approvals(
 ) -> list[dict]:
     rows = (
         await db.scalars(
-            select(ApprovalRequest)
-            .where(ApprovalRequest.company_id == ctx.company.id)
-            .order_by(desc(ApprovalRequest.created_at))
+            apply_optional_branch_scope(
+                select(ApprovalRequest),
+                ApprovalRequest,
+                ctx,
+                allow_company_wide_null=False,
+            ).order_by(desc(ApprovalRequest.created_at))
         )
     ).all()
     return [
@@ -508,9 +526,11 @@ async def decide_approval(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     app_req = await db.scalar(
-        select(ApprovalRequest).where(
-            ApprovalRequest.id == approval_id,
-            ApprovalRequest.company_id == ctx.company.id,
+        apply_optional_branch_scope(
+            select(ApprovalRequest).where(ApprovalRequest.id == approval_id),
+            ApprovalRequest,
+            ctx,
+            allow_company_wide_null=False,
         )
     )
     if app_req is None:
@@ -525,12 +545,22 @@ async def decide_approval(
 
     # Propagate approval decision to linked Purchase Order or Automation Execution
     if app_req.resource_type == "procurement_purchase_order":
-        po = await db.scalar(select(ProcurementPurchaseOrder).where(ProcurementPurchaseOrder.id == UUID(app_req.resource_id)))
+        po = await db.scalar(
+            select(ProcurementPurchaseOrder).where(
+                ProcurementPurchaseOrder.id == UUID(app_req.resource_id),
+                ProcurementPurchaseOrder.company_id == ctx.company.id,
+            )
+        )
         if po:
             po.status = "approved" if body.decision == "approved" else "rejected"
             po.approved_by_id = ctx.user.id
     elif app_req.resource_type == "automation_execution":
-        ex = await db.scalar(select(AutomationExecution).where(AutomationExecution.id == UUID(app_req.resource_id)))
+        ex = await db.scalar(
+            select(AutomationExecution).where(
+                AutomationExecution.id == UUID(app_req.resource_id),
+                AutomationExecution.company_id == ctx.company.id,
+            )
+        )
         if ex:
             ex.status = "completed" if body.decision == "approved" else "failed"
             ex.approved_by_id = ctx.user.id
@@ -557,9 +587,11 @@ async def escalate_approval(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     app_req = await db.scalar(
-        select(ApprovalRequest).where(
-            ApprovalRequest.id == approval_id,
-            ApprovalRequest.company_id == ctx.company.id,
+        apply_optional_branch_scope(
+            select(ApprovalRequest).where(ApprovalRequest.id == approval_id),
+            ApprovalRequest,
+            ctx,
+            allow_company_wide_null=False,
         )
     )
     if app_req is None:

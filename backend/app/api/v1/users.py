@@ -7,10 +7,16 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppError
 from app.core.security import hash_password
-from app.core.tenancy import TenantContext, require_permission
+from app.core.tenancy import (
+    TenantContext,
+    audit_denied_and_raise,
+    deny_branch_access,
+    get_scoped_company_user_ids,
+    require_permission,
+)
 from app.db.session import get_db
 from app.models.identity import Role, User, UserBranchAccess, UserCompanyRole
-from app.models.organization import Branch
+from app.models.organization import Branch, Department
 from app.schemas.identity import RoleRead, UserCreate, UserRead, UserUpdate
 from app.services.audit_service import record_audit_event
 
@@ -66,22 +72,22 @@ async def list_users(
     ctx: TenantContext = Depends(require_permission("users:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[UserRead]:
+    visible_user_ids = await get_scoped_company_user_ids(db, ctx)
+    if not visible_user_ids:
+        return []
     memberships = (
         await db.scalars(
             select(UserCompanyRole)
-            .where(UserCompanyRole.company_id == ctx.company.id)
+            .where(
+                UserCompanyRole.company_id == ctx.company.id,
+                UserCompanyRole.is_active.is_(True),
+                UserCompanyRole.user_id.in_(visible_user_ids),
+            )
             .options(selectinload(UserCompanyRole.user), selectinload(UserCompanyRole.role))
         )
     ).all()
 
-    results: list[UserRead] = []
-    for membership in memberships:
-        user_read = await _build_user_read(db, membership.user, membership)
-        if ctx.active_branch is not None and not membership.scope_all_branches:
-            if ctx.active_branch.id not in user_read.assigned_branch_ids:
-                continue
-        results.append(user_read)
-    return results
+    return [await _build_user_read(db, m.user, m) for m in memberships]
 
 
 @router.post(
@@ -104,11 +110,41 @@ async def create_user(
         )
 
     if not ctx.user.is_superadmin and target_role.hierarchy_level > ctx.role.hierarchy_level:
-        raise AppError(
+        await audit_denied_and_raise(
+            ctx,
+            db,
+            action="security:privilege_escalation_blocked",
+            resource_type="role",
+            resource_id=target_role.code,
             code="PRIVILEGE_ESCALATION_BLOCKED",
             message="Cannot assign a role with higher hierarchy than your own.",
-            status_code=status.HTTP_403_FORBIDDEN,
         )
+
+    if payload.department_id is not None:
+        dept = await db.scalar(
+            select(Department).where(
+                Department.id == payload.department_id,
+                Department.company_id == ctx.company.id,
+            )
+        )
+        if dept is None:
+            raise AppError(
+                code="INVALID_DEPARTMENT",
+                message="Department does not belong to the active company.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        if (
+            not ctx.scope_all_branches
+            and dept.branch_id is not None
+            and dept.branch_id not in ctx.allowed_branch_ids
+        ):
+            await deny_branch_access(
+                ctx,
+                db,
+                dept.branch_id,
+                message="Cannot assign a department belonging to an unauthorized branch.",
+                persist_branch_fk=True,
+            )
 
     existing_user = await db.scalar(select(User).where(User.email == payload.email.lower()))
     if existing_user is not None:
@@ -238,10 +274,14 @@ async def update_user(
         if new_role is None:
             raise AppError(code="ROLE_NOT_FOUND", message="Role not found.", status_code=404)
         if not ctx.user.is_superadmin and new_role.hierarchy_level > ctx.role.hierarchy_level:
-            raise AppError(
+            await audit_denied_and_raise(
+                ctx,
+                db,
+                action="security:privilege_escalation_blocked",
+                resource_type="role",
+                resource_id=new_role.code,
                 code="PRIVILEGE_ESCALATION_BLOCKED",
                 message="Cannot assign a role higher than your own.",
-                status_code=status.HTTP_403_FORBIDDEN,
             )
         membership.role_id = new_role.id
 

@@ -10,8 +10,19 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.tenancy import TenantContext, require_permission
 from app.db.session import get_db
-from app.models.operations import FinanceInvoice, FinancePayment
-from app.modules.operations.helpers import apply_branch_scope, resolve_target_branch_id
+from app.models.operations import (
+    CrmCustomer,
+    FinanceInvoice,
+    FinancePayment,
+    ProcurementPurchaseOrder,
+    ProcurementSupplier,
+    RentalContract,
+)
+from app.modules.operations.helpers import (
+    apply_branch_scope,
+    resolve_target_branch_id,
+    validate_scoped_fk,
+)
 from app.modules.operations.schemas import (
     FinanceInvoiceCreate,
     FinanceInvoiceRead,
@@ -83,6 +94,38 @@ async def create_invoice(
     ctx: TenantContext = Depends(require_permission("finance:write")),
     db: AsyncSession = Depends(get_db),
 ) -> FinanceInvoiceRead:
+    await validate_scoped_fk(
+        db,
+        CrmCustomer,
+        payload.customer_id,
+        ctx,
+        error_code="CUSTOMER_NOT_FOUND",
+        error_message="Customer not found in active scope.",
+    )
+    await validate_scoped_fk(
+        db,
+        ProcurementSupplier,
+        payload.supplier_id,
+        ctx,
+        error_code="SUPPLIER_NOT_FOUND",
+        error_message="Supplier not found in active scope.",
+    )
+    await validate_scoped_fk(
+        db,
+        RentalContract,
+        payload.contract_id,
+        ctx,
+        error_code="CONTRACT_NOT_FOUND",
+        error_message="Rental contract not found in active scope.",
+    )
+    await validate_scoped_fk(
+        db,
+        ProcurementPurchaseOrder,
+        payload.purchase_order_id,
+        ctx,
+        error_code="PO_NOT_FOUND",
+        error_message="Purchase order not found in active scope.",
+    )
     branch_id = await resolve_target_branch_id(ctx, db, payload.branch_id)
     vat_rate = ctx.company.vat_rate
     vat_amt = (payload.subtotal_aed * (vat_rate / Decimal("100.00"))).quantize(Decimal("0.01"))

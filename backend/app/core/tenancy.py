@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any, NoReturn
 from uuid import UUID
 
 import jwt
@@ -11,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import AppError
 from app.core.security import decode_token
 from app.db.session import get_db
+from app.models.audit import AuditLog
 from app.models.identity import Role, User, UserBranchAccess, UserCompanyRole
 from app.models.organization import Branch, Company
 from app.services.audit_service import record_audit_event
@@ -122,6 +124,12 @@ async def get_tenant_context(
             status_code=status.HTTP_403_FORBIDDEN,
         )
 
+    default_memberships = [m for m in memberships if m.is_default]
+    fallback_membership = (
+        default_memberships[0] if default_memberships else (memberships[0] if memberships else None)
+    )
+    fallback_company_id = fallback_membership.company_id if fallback_membership else None
+
     selected_membership: UserCompanyRole | None = None
     if requested_company_id is not None:
         for membership in memberships:
@@ -133,13 +141,14 @@ async def get_tenant_context(
                 db,
                 action="security:tenant_violation",
                 resource_type="company",
-                resource_id=requested_company_id,
+                resource_id=str(requested_company_id),
                 status="denied",
                 actor_user_id=user.id,
                 actor_email=user.email,
-                company_id=requested_company_id,
+                company_id=fallback_company_id,
                 ip_address=ip_address,
                 user_agent=user_agent,
+                after_state={"requested_company_id": str(requested_company_id)},
             )
             await db.commit()
             raise AppError(
@@ -148,10 +157,7 @@ async def get_tenant_context(
                 status_code=status.HTTP_403_FORBIDDEN,
             )
     else:
-        default_memberships = [m for m in memberships if m.is_default]
-        selected_membership = default_memberships[0] if default_memberships else (
-            memberships[0] if memberships else None
-        )
+        selected_membership = fallback_membership
 
     target_company_id = (
         requested_company_id
@@ -211,18 +217,21 @@ async def get_tenant_context(
     active_branch: Branch | None = None
     if requested_branch_id is not None:
         if requested_branch_id not in allowed_branch_ids:
+            # Only attach branch_id FK when the branch exists in this company; unknown UUIDs stay in resource_id.
+            audit_branch_id = requested_branch_id if requested_branch_id in company_branch_map else None
             await record_audit_event(
                 db,
                 action="security:branch_violation",
                 resource_type="branch",
-                resource_id=requested_branch_id,
+                resource_id=str(requested_branch_id),
                 status="denied",
                 actor_user_id=user.id,
                 actor_email=user.email,
                 company_id=company.id,
-                branch_id=requested_branch_id,
+                branch_id=audit_branch_id,
                 ip_address=ip_address,
                 user_agent=user_agent,
+                after_state={"requested_branch_id": str(requested_branch_id)},
             )
             await db.commit()
             raise AppError(
@@ -245,6 +254,130 @@ async def get_tenant_context(
     )
 
 
+async def audit_denied_and_raise(
+    ctx: TenantContext,
+    db: AsyncSession,
+    *,
+    action: str,
+    resource_type: str,
+    resource_id: str | UUID | None,
+    code: str,
+    message: str,
+    status_code: int = status.HTTP_403_FORBIDDEN,
+    branch_id: UUID | None = None,
+    after_state: dict[str, Any] | None = None,
+) -> NoReturn:
+    """Persist a denied security audit entry and raise an AppError."""
+    await record_audit_event(
+        db,
+        action=action,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        status="denied",
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        branch_id=branch_id if branch_id is not None else (ctx.active_branch.id if ctx.active_branch else None),
+        ip_address=ctx.ip_address,
+        user_agent=ctx.user_agent,
+        after_state=after_state,
+    )
+    await db.commit()
+    raise AppError(code=code, message=message, status_code=status_code)
+
+
+async def enforce_permission(
+    ctx: TenantContext,
+    db: AsyncSession,
+    permission_code: str,
+    *,
+    message: str | None = None,
+) -> None:
+    """Enforce an RBAC permission inside handlers, auditing denied attempts consistently."""
+    if not ctx.has_permission(permission_code):
+        await audit_denied_and_raise(
+            ctx,
+            db,
+            action="security:permission_denied",
+            resource_type="permission",
+            resource_id=permission_code,
+            code="PERMISSION_DENIED",
+            message=message or f"Missing required permission: {permission_code}",
+        )
+
+
+async def deny_branch_access(
+    ctx: TenantContext,
+    db: AsyncSession,
+    branch_id: UUID | str,
+    *,
+    message: str = "You do not have access to the requested branch.",
+    persist_branch_fk: bool = False,
+) -> NoReturn:
+    """Audit and deny an unauthorized branch mutation or body-level branch reference."""
+    await audit_denied_and_raise(
+        ctx,
+        db,
+        action="security:branch_violation",
+        resource_type="branch",
+        resource_id=str(branch_id),
+        code="BRANCH_ACCESS_DENIED",
+        message=message,
+        branch_id=UUID(str(branch_id)) if persist_branch_fk else None,
+        after_state={"requested_branch_id": str(branch_id)},
+    )
+
+
+def apply_audit_scope(stmt, ctx: TenantContext):
+    """Scope AuditLog queries to the caller's authorized company and branch permissions."""
+    stmt = stmt.where(AuditLog.company_id == ctx.company.id)
+    if ctx.active_branch is not None:
+        if ctx.scope_all_branches:
+            stmt = stmt.where((AuditLog.branch_id == ctx.active_branch.id) | (AuditLog.branch_id.is_(None)))
+        else:
+            stmt = stmt.where(
+                (AuditLog.branch_id == ctx.active_branch.id)
+                | (AuditLog.branch_id.is_(None) & (AuditLog.actor_user_id == ctx.user.id))
+            )
+    elif not ctx.scope_all_branches:
+        stmt = stmt.where(
+            (AuditLog.branch_id.in_(ctx.allowed_branch_ids))
+            | (AuditLog.branch_id.is_(None) & (AuditLog.actor_user_id == ctx.user.id))
+        )
+    return stmt
+
+
+async def get_scoped_company_user_ids(db: AsyncSession, ctx: TenantContext) -> set[UUID]:
+    """Return active user IDs in ctx.company visible under the caller's branch scope."""
+    memberships = (
+        await db.scalars(
+            select(UserCompanyRole).where(
+                UserCompanyRole.company_id == ctx.company.id,
+                UserCompanyRole.is_active.is_(True),
+            )
+        )
+    ).all()
+    if ctx.active_branch is None and ctx.scope_all_branches:
+        return {m.user_id for m in memberships}
+
+    target_branch_ids = {ctx.active_branch.id} if ctx.active_branch else ctx.allowed_branch_ids
+    branch_user_ids = set(
+        (
+            await db.scalars(
+                select(UserBranchAccess.user_id).where(
+                    UserBranchAccess.company_id == ctx.company.id,
+                    UserBranchAccess.branch_id.in_(target_branch_ids),
+                )
+            )
+        ).all()
+    )
+    return {
+        m.user_id
+        for m in memberships
+        if (ctx.scope_all_branches and m.scope_all_branches) or (m.user_id in branch_user_ids)
+    }
+
+
 def require_permission(permission_code: str):
     """Dependency enforcing a specific RBAC permission within the resolved TenantContext."""
 
@@ -252,26 +385,7 @@ def require_permission(permission_code: str):
         ctx: TenantContext = Depends(get_tenant_context),
         db: AsyncSession = Depends(get_db),
     ) -> TenantContext:
-        if not ctx.has_permission(permission_code):
-            await record_audit_event(
-                db,
-                action="security:permission_denied",
-                resource_type="permission",
-                resource_id=permission_code,
-                status="denied",
-                actor_user_id=ctx.user.id,
-                actor_email=ctx.user.email,
-                company_id=ctx.company.id,
-                branch_id=ctx.active_branch.id if ctx.active_branch else None,
-                ip_address=ctx.ip_address,
-                user_agent=ctx.user_agent,
-            )
-            await db.commit()
-            raise AppError(
-                code="PERMISSION_DENIED",
-                message=f"Missing required permission: {permission_code}",
-                status_code=status.HTTP_403_FORBIDDEN,
-            )
+        await enforce_permission(ctx, db, permission_code)
         return ctx
 
     return _guard

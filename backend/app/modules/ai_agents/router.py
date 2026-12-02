@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
-from app.core.tenancy import TenantContext, require_permission
+from app.core.tenancy import TenantContext, enforce_permission, require_permission
 from app.db.seed_operations import compute_text_embedding
 from app.db.session import get_db
 from app.models.ai import (
@@ -41,7 +41,7 @@ from app.models.operations import (
 )
 from app.models.platform_r16 import ErpSyncQueueItem
 from app.modules.ai_agents.erp_adapters import get_erp_adapter
-from app.modules.operations.helpers import apply_branch_scope
+from app.modules.operations.helpers import apply_branch_scope, apply_optional_branch_scope
 from app.services.audit_service import record_audit_event
 
 ai_router = APIRouter(prefix="/ai", tags=["AI Business Intelligence & Agents"])
@@ -118,7 +118,12 @@ async def _retrieve_rag(
 ) -> list[dict[str, Any]]:
     chunks = (
         await db.scalars(
-            select(AiKnowledgeChunk).where(AiKnowledgeChunk.company_id == ctx.company.id)
+            apply_optional_branch_scope(
+                select(AiKnowledgeChunk),
+                AiKnowledgeChunk,
+                ctx,
+                allow_company_wide_null=True,
+            )
         )
     ).all()
     if not chunks:
@@ -229,7 +234,16 @@ async def _run_controlled_tools(
             app_res_id = str(p0.id)
 
     if agent_id in ("executive_intelligence", "document_intelligence"):
-        docs = (await db.scalars(select(DocumentRecord).where(DocumentRecord.company_id == ctx.company.id))).all()
+        docs = (
+            await db.scalars(
+                apply_optional_branch_scope(
+                    select(DocumentRecord),
+                    DocumentRecord,
+                    ctx,
+                    allow_company_wide_null=True,
+                )
+            )
+        ).all()
         flagged = [
             {"doc_number": d.doc_number, "title": d.title, "mismatches": d.mismatches, "missing": d.missing_fields}
             for d in docs
@@ -727,8 +741,7 @@ async def run_intelligence_suite(
     meta = INTELLIGENCE_SUITES.get(suite_id)
     if meta is None:
         raise AppError(code="UNKNOWN_SUITE", message="Unknown intelligence suite.", status_code=404)
-    if not ctx.has_permission(meta["permission"]):
-        raise AppError(code="PERMISSION_DENIED", message=f"Missing {meta['permission']}", status_code=403)
+    await enforce_permission(ctx, db, meta["permission"], message=f"Missing {meta['permission']}")
 
     rag_cites = await _retrieve_rag(ctx, db, meta["description"])
     recommendations: list[str] = []
@@ -738,7 +751,16 @@ async def run_intelligence_suite(
     if suite_id == "executive_decision_intel":
         vehicles = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
         invoices = (await db.scalars(apply_branch_scope(select(FinanceInvoice), FinanceInvoice, ctx))).all()
-        approvals = (await db.scalars(select(ApprovalRequest).where(ApprovalRequest.company_id == ctx.company.id, ApprovalRequest.status == "pending"))).all()
+        approvals = (
+            await db.scalars(
+                apply_optional_branch_scope(
+                    select(ApprovalRequest).where(ApprovalRequest.status == "pending"),
+                    ApprovalRequest,
+                    ctx,
+                    allow_company_wide_null=False,
+                )
+            )
+        ).all()
         util = round(sum(1 for v in vehicles if v.status == "rented") / max(1, len(vehicles)) * 100, 1)
         overdue_aed = round(sum(float(i.total_aed - i.paid_aed) for i in invoices if i.status == "overdue"), 2)
         metrics = {"fleet_utilization_pct": util, "overdue_ar_aed": overdue_aed, "pending_human_approvals": len(approvals)}
@@ -761,7 +783,16 @@ async def run_intelligence_suite(
     elif suite_id == "compliance_intel":
         emps = (await db.scalars(apply_branch_scope(select(HrEmployee), HrEmployee, ctx))).all()
         vehs = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
-        docs = (await db.scalars(select(DocumentRecord).where(DocumentRecord.company_id == ctx.company.id))).all()
+        docs = (
+            await db.scalars(
+                apply_optional_branch_scope(
+                    select(DocumentRecord),
+                    DocumentRecord,
+                    ctx,
+                    allow_company_wide_null=True,
+                )
+            )
+        ).all()
         horizon = date.today() + timedelta(days=30)
         exp_emp = sum(1 for e in emps if e.emirates_id_expiry <= horizon or (e.visa_expiry and e.visa_expiry <= horizon))
         exp_veh = sum(1 for v in vehs if v.mulkiya_expiry <= horizon or v.insurance_expiry <= horizon)

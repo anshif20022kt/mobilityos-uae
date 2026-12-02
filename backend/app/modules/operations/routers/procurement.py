@@ -15,7 +15,11 @@ from app.models.operations import (
     ProcurementPurchaseOrder,
     ProcurementSupplier,
 )
-from app.modules.operations.helpers import apply_branch_scope, resolve_target_branch_id
+from app.modules.operations.helpers import (
+    apply_branch_scope,
+    resolve_target_branch_id,
+    validate_scoped_fk,
+)
 from app.modules.operations.schemas import (
     PartCreate,
     PartRead,
@@ -124,6 +128,14 @@ async def create_part(
     ctx: TenantContext = Depends(require_permission("procurement:write")),
     db: AsyncSession = Depends(get_db),
 ) -> PartRead:
+    await validate_scoped_fk(
+        db,
+        ProcurementSupplier,
+        payload.supplier_id,
+        ctx,
+        error_code="SUPPLIER_NOT_FOUND",
+        error_message="Supplier not found in active scope.",
+    )
     branch_id = await resolve_target_branch_id(ctx, db, payload.branch_id)
     part = ProcurementPart(
         company_id=ctx.company.id,
