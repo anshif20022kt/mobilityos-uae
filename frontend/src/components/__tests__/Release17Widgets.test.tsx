@@ -76,7 +76,7 @@ describe("Release 1.7 UI Components & UAE Validators", () => {
         <DataQualityBadge reason="Placeholder value 111" />
       </div>,
     );
-    expect(screen.getByText("verified")).toBeInTheDocument();
+    expect(screen.getByText(/verified/i)).toBeInTheDocument();
     expect(screen.getByText("Test / Review Data")).toBeInTheDocument();
   });
 

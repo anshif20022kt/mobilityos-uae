@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import Response
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,7 @@ from app.modules.operations.schemas import (
     RentalReturnRequest,
 )
 from app.services.audit_service import record_audit_event
+from app.services.pdf_export import generate_enterprise_pdf
 
 router = APIRouter(prefix="/rentals", tags=["Rentals & Contracts"])
 
@@ -223,3 +225,51 @@ async def return_contract_vehicle(
     await db.commit()
     await db.refresh(contract)
     return RentalContractRead.model_validate(contract)
+
+
+@router.get("/contracts/{contract_id}/pdf", summary="Export Rental Agreement Summary PDF")
+async def export_contract_pdf(
+    contract_id: UUID,
+    ctx: TenantContext = Depends(require_permission("rentals:read")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    contract = await db.scalar(
+        apply_branch_scope(select(RentalContract).where(RentalContract.id == contract_id), RentalContract, ctx)
+    )
+    if contract is None:
+        raise AppError(code="CONTRACT_NOT_FOUND", message="Rental contract not found in active scope.", status_code=404)
+
+    veh = await db.scalar(select(FleetVehicle).where(FleetVehicle.id == contract.vehicle_id))
+    cust = await db.scalar(select(CrmCustomer).where(CrmCustomer.id == contract.customer_id))
+    pdf_bytes = generate_enterprise_pdf(
+        title=f"UAE RENTAL AGREEMENT: {contract.contract_number}",
+        subtitle=f"TRN: {ctx.company.trn} | Status: {contract.status.upper()}",
+        company_name=ctx.company.name,
+        metadata=[
+            ("Contract #", contract.contract_number),
+            ("Customer", cust.name if cust else str(contract.customer_id)),
+            ("Driver Name", contract.driver_name),
+            ("UAE Licence #", contract.driver_license_no),
+            ("Vehicle Plate", veh.plate_number if veh else "Assigned Unit"),
+            ("Rental Period", f"{contract.start_date} to {contract.end_date}"),
+        ],
+        lines=[
+            "CONTRACT FINANCIAL SUMMARY (AED)",
+            "--------------------------------------------------------------------------------",
+            f"Daily Rental Rate    : AED {float(contract.daily_rate_aed):,.2f}",
+            f"Security Deposit     : AED {float(contract.deposit_aed):,.2f}",
+            f"Subtotal (Excl. VAT) : AED {float(contract.subtotal_aed):,.2f}",
+            f"UAE VAT ({ctx.company.vat_rate}%)      : AED {float(contract.vat_amount_aed):,.2f}",
+            f"Total Contract Value : AED {float(contract.total_aed):,.2f}",
+            f"Amount Paid          : AED {float(contract.paid_aed):,.2f}",
+            "",
+            f"Handover Notes: {contract.handover_notes or 'Standard UAE inspection signed.'}",
+            f"Return Notes  : {contract.return_notes or 'Pending return inspection.'}",
+        ],
+        footer_note=f"MOBILITYOS UAE Rentals Export | {contract.contract_number}",
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{contract.contract_number}.pdf"'},
+    )

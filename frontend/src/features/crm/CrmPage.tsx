@@ -344,7 +344,25 @@ export function CrmPage() {
 
       {/* Sales Pipeline */}
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <h2 className="text-sm font-semibold text-white mb-3">Sales Pipeline & Quotations ({opportunities.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="text-sm font-semibold text-white">Sales Pipeline & Quotations ({opportunities.length})</h2>
+          <ExportCsvButton
+            disabled={opportunities.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-crm-pipeline.csv",
+                ["Title", "Stage", "Estimated Value AED", "Probability %", "Quotation Ref"],
+                opportunities.map((o) => [
+                  o.title,
+                  o.stage,
+                  o.estimated_value_aed,
+                  o.probability_pct,
+                  o.quotation_ref ?? "",
+                ]),
+              )
+            }
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">

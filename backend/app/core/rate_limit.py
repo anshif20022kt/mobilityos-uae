@@ -46,7 +46,7 @@ async def rate_limit_middleware(request: Request, call_next):
     limit_override: int | None = None
     if settings.APP_ENV in ("development", "test") and override_hdr and override_hdr.isdigit():
         limit_override = int(override_hdr)
-    elif settings.DEMO_MODE and request.method == "POST":
+    elif getattr(settings, "DEMO_MODE", False) and request.method == "POST":
         if path.endswith("/auth/login"):
             scope_suffix = "demo_login"
             limit_override = 20

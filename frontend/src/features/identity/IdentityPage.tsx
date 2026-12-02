@@ -2,7 +2,9 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Shield, UserPlus, Users, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton } from "../../components/DataTableUtils";
 import { ApiError, apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 import type { Branch, Role, UserRecord } from "../../types/api";
 
 export function IdentityPage() {
@@ -106,9 +108,29 @@ export function IdentityPage() {
 
       {/* Workforce Table */}
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
-          <Users className="h-4 w-4 text-gold-400" />
-          Company Workforce ({users.length})
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Users className="h-4 w-4 text-gold-400" />
+            Company Workforce ({users.length})
+          </div>
+          <ExportCsvButton
+            disabled={users.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-workforce-users.csv",
+                ["Employee Code", "Full Name", "Email", "Job Title", "Role", "Branch Scope", "Status"],
+                users.map((u) => [
+                  u.employee_code ?? "",
+                  u.full_name,
+                  u.email,
+                  u.job_title,
+                  u.company_role_code,
+                  u.scope_all_branches ? "All Branches" : `${u.assigned_branch_ids.length} Assigned`,
+                  u.is_active ? "Active" : "Inactive",
+                ]),
+              )
+            }
+          />
         </div>
 
         {!hasPermission("users:read") ? (

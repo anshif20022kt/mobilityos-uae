@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { useLanguage } from "../../app/LanguageContext";
 import {
   EmptyStateCard,
   ExportCsvButton,
@@ -61,6 +62,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export function DocumentsPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const { showToast } = useToast();
   const tenant = { accessToken, companyId, branchId };
@@ -125,15 +127,18 @@ export function DocumentsPage() {
     const lowerName = candidate.name.toLowerCase();
     const validExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
     if (!validExt) {
-      const msg = `Unsupported file "${candidate.name}". Allowed formats: ${ALLOWED_EXTENSIONS.join(", ")}.`;
+      const msg = t("docs.err.unsupported", {
+        name: candidate.name,
+        exts: ALLOWED_EXTENSIONS.join(", "),
+      });
       setUploadError(msg);
-      showToast({ variant: "error", title: "Invalid file type", message: msg });
+      showToast({ variant: "error", title: t("docs.toast.invalidType"), message: msg });
       return;
     }
     if (candidate.size > MAX_FILE_BYTES) {
-      const msg = `File "${candidate.name}" exceeds the 10 MB limit.`;
+      const msg = t("docs.err.tooLarge", { name: candidate.name });
       setUploadError(msg);
-      showToast({ variant: "error", title: "File too large", message: msg });
+      showToast({ variant: "error", title: t("docs.toast.tooLarge"), message: msg });
       return;
     }
     setFile(candidate);
@@ -170,13 +175,13 @@ export function DocumentsPage() {
       }
       showToast({
         variant: "info",
-        title: "UAE sample document loaded",
-        message: `${meta?.title ?? chosenName} ready for OCR upload.`,
+        title: t("docs.toast.sampleLoadedTitle"),
+        message: t("docs.toast.sampleLoadedMsg", { title: meta?.title ?? chosenName }),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to load UAE sample document.";
+      const message = err instanceof Error ? err.message : t("docs.err.sampleFailed");
       setUploadError(message);
-      showToast({ variant: "error", title: "Sample load failed", message });
+      showToast({ variant: "error", title: t("docs.toast.sampleFailed"), message });
     } finally {
       setLoadingSample(false);
     }
@@ -185,7 +190,7 @@ export function DocumentsPage() {
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file) {
-      setUploadError("Please select or drop a document file, or load a UAE sample first.");
+      setUploadError(t("docs.err.noFile"));
       return;
     }
     if (!accessToken || !companyId) return;
@@ -236,16 +241,19 @@ export function DocumentsPage() {
 
       showToast({
         variant: uploaded.status === "flagged" ? "warning" : "success",
-        title: `${uploaded.doc_number} extracted (${Math.round(uploaded.confidence_score * 100)}% confidence)`,
+        title: t("docs.toast.extractedTitle", {
+          docNumber: uploaded.doc_number,
+          pct: Math.round(uploaded.confidence_score * 100),
+        }),
         message:
           uploaded.mismatches && uploaded.mismatches.length > 0
-            ? `Flagged: ${uploaded.mismatches[0]}`
-            : "Extracted fields opened in the inspection panel.",
+            ? t("docs.toast.extractedFlagged", { reason: uploaded.mismatches[0] })
+            : t("docs.toast.extractedOk"),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Upload failed.";
+      const message = err instanceof Error ? err.message : t("docs.err.uploadFailed");
       setUploadError(message);
-      showToast({ variant: "error", title: "OCR upload failed", message });
+      showToast({ variant: "error", title: t("docs.err.uploadFailed"), message });
     } finally {
       setIsUploading(false);
     }
@@ -259,13 +267,17 @@ export function DocumentsPage() {
       );
       setDrawerDoc((prev) => (prev && prev.id === id ? { ...prev, status: updated.status ?? "verified" } : prev));
       void qc.invalidateQueries({ queryKey: ["documents-list"] });
-      showToast({ variant: "success", title: "Document verified", message: `${updated.doc_number} marked verified.` });
+      showToast({
+        variant: "success",
+        title: t("docs.toast.verifiedTitle"),
+        message: t("docs.toast.verifiedMsg", { docNumber: updated.doc_number }),
+      });
     },
     onError: (err) => {
       showToast({
         variant: "error",
-        title: "Verification failed",
-        message: err instanceof Error ? err.message : "Unable to verify document.",
+        title: t("docs.toast.verifyFailed"),
+        message: err instanceof Error ? err.message : t("docs.toast.verifyFailed"),
       });
     },
   });
@@ -296,14 +308,14 @@ export function DocumentsPage() {
   }, [docs, searchQuery, filterType, filterStatus, filterBranch]);
 
   return (
-    <div className="space-y-6">
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <FileText className="h-5 w-5 text-emerald-400" /> Document OCR & UAE Compliance Intake
+            <FileText className="h-5 w-5 text-emerald-400" /> {t("docs.title")}
           </h1>
           <p className="text-xs text-slate-400">
-            Ingest invoices, Emirates IDs, UAE Trade Licences, Mulkiya cards & insurance policies with automated field extraction
+            {t("docs.subtitle")}
           </p>
         </div>
         <RefreshStatusBar
@@ -317,8 +329,8 @@ export function DocumentsPage() {
         <form onSubmit={handleUpload} className="rounded-xl border border-slate-800 bg-navy-900 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-white">Upload & Extract Document</h2>
-              <span className="text-[11px] text-slate-400">PDF, PNG, JPG, TXT • max 10 MB</span>
+              <h2 className="text-sm font-semibold text-white">{t("docs.uploadHeading")}</h2>
+              <span className="text-[11px] text-slate-400">{t("docs.uploadHint")}</span>
             </div>
 
             {samples.length > 0 && (
@@ -342,7 +354,7 @@ export function DocumentsPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
                 >
                   {loadingSample ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                  Load UAE sample document
+                  {t("docs.loadSample")}
                 </button>
               </div>
             )}
@@ -378,11 +390,15 @@ export function DocumentsPage() {
               <Upload className="h-5 w-5 text-emerald-400" />
               {file ? (
                 <p className="text-xs text-emerald-300 font-medium">
-                  Attached: {file.name} ({Math.max(1, Math.round(file.size / 1024))} KB)
+                  {t("docs.attached", {
+                    name: file.name,
+                    kb: Math.max(1, Math.round(file.size / 1024)),
+                  })}
                 </p>
               ) : (
                 <p className="text-xs text-slate-300">
-                  Drag & drop a PDF/image/text document here, or <span className="text-emerald-400 underline">browse files</span>
+                  {t("docs.dropzone")}{" "}
+                  <span className="text-emerald-400 underline">{t("docs.browse")}</span>
                 </p>
               )}
             </label>
@@ -395,28 +411,28 @@ export function DocumentsPage() {
               onChange={(e) => setDocType(e.target.value)}
               className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-slate-200"
             >
-              <option value="vendor_invoice">Vendor Invoice</option>
-              <option value="trade_licence">UAE Trade Licence</option>
-              <option value="emirates_id">Emirates ID</option>
-              <option value="mulkiya">Vehicle Mulkiya</option>
-              <option value="insurance">Vehicle Insurance</option>
-              <option value="rental_agreement">Rental Agreement</option>
-              <option value="purchase_order">Purchase Order</option>
-              <option value="rta_notice">RTA / Salik Notice</option>
-              <option value="employment_doc">Employment Document</option>
+              <option value="vendor_invoice">{t("docs.type.vendor_invoice")}</option>
+              <option value="trade_licence">{t("docs.type.trade_licence")}</option>
+              <option value="emirates_id">{t("docs.type.emirates_id")}</option>
+              <option value="mulkiya">{t("docs.type.mulkiya")}</option>
+              <option value="insurance">{t("docs.type.insurance")}</option>
+              <option value="rental_agreement">{t("docs.type.rental_agreement")}</option>
+              <option value="purchase_order">{t("docs.type.purchase_order")}</option>
+              <option value="rta_notice">{t("docs.type.rta_notice")}</option>
+              <option value="employment_doc">{t("docs.type.employment_doc")}</option>
             </select>
             <input
               aria-label="Document Title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Document Title (e.g. Al Futtaim Invoice)"
+              placeholder={t("docs.titlePlaceholder")}
               className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-white"
             />
             <input
               aria-label="OCR text hint"
               value={hint}
               onChange={(e) => setHint(e.target.value)}
-              placeholder="Optional OCR hint (TRN, plate, Emirates ID, expiry)"
+              placeholder={t("docs.ocrHintPlaceholder")}
               className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-white"
             />
             <button
@@ -425,7 +441,7 @@ export function DocumentsPage() {
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-navy-950 hover:bg-emerald-400 disabled:opacity-60"
             >
               {isUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
-              {isUploading ? "Extracting OCR..." : "Upload & Extract"}
+              {isUploading ? t("docs.uploading") : t("docs.uploadBtn")}
             </button>
           </div>
 
@@ -441,21 +457,24 @@ export function DocumentsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Documents ({filteredDocs.length}
-              {filteredDocs.length !== docs.length ? ` of ${docs.length}` : ""})
+              {t("docs.tableHeading")}{" "}
+              <bdi dir="ltr">
+                ({filteredDocs.length}
+                {filteredDocs.length !== docs.length ? ` / ${docs.length}` : ""})
+              </bdi>
             </h2>
-            <p className="text-[11px] text-slate-400">Sorted newest first • Click &ldquo;View Fields&rdquo; to inspect extracted OCR data</p>
+            <p className="text-[11px] text-slate-400">{t("docs.tableSub")}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+              <Search className="h-3.5 w-3.5 text-slate-500 absolute start-2.5 top-2.5" />
               <input
                 aria-label="Search documents"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search title, doc #, user..."
-                className="rounded-lg border border-slate-700 bg-navy-950 pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500"
+                placeholder={t("docs.searchPlaceholder")}
+                className="rounded-lg border border-slate-700 bg-navy-950 ps-8 pe-3 py-1.5 text-xs text-white placeholder-slate-500"
               />
             </div>
             <select
@@ -464,16 +483,16 @@ export function DocumentsPage() {
               onChange={(e) => setFilterType(e.target.value)}
               className="rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-xs text-slate-200"
             >
-              <option value="all">All Types</option>
-              <option value="vendor_invoice">Vendor Invoice</option>
-              <option value="trade_licence">UAE Trade Licence</option>
-              <option value="emirates_id">Emirates ID</option>
-              <option value="mulkiya">Vehicle Mulkiya</option>
-              <option value="insurance">Vehicle Insurance</option>
-              <option value="rental_agreement">Rental Agreement</option>
-              <option value="purchase_order">Purchase Order</option>
-              <option value="rta_notice">RTA / Salik Notice</option>
-              <option value="employment_doc">Employment Document</option>
+              <option value="all">{t("docs.filter.allTypes")}</option>
+              <option value="vendor_invoice">{t("docs.type.vendor_invoice")}</option>
+              <option value="trade_licence">{t("docs.type.trade_licence")}</option>
+              <option value="emirates_id">{t("docs.type.emirates_id")}</option>
+              <option value="mulkiya">{t("docs.type.mulkiya")}</option>
+              <option value="insurance">{t("docs.type.insurance")}</option>
+              <option value="rental_agreement">{t("docs.type.rental_agreement")}</option>
+              <option value="purchase_order">{t("docs.type.purchase_order")}</option>
+              <option value="rta_notice">{t("docs.type.rta_notice")}</option>
+              <option value="employment_doc">{t("docs.type.employment_doc")}</option>
             </select>
             <select
               aria-label="Filter by status"
@@ -481,10 +500,10 @@ export function DocumentsPage() {
               onChange={(e) => setFilterStatus(e.target.value)}
               className="rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-xs text-slate-200"
             >
-              <option value="all">All Statuses</option>
-              <option value="uploaded">Uploaded</option>
-              <option value="verified">Verified</option>
-              <option value="flagged">Flagged</option>
+              <option value="all">{t("docs.filter.allStatuses")}</option>
+              <option value="uploaded">{t("status.uploaded")}</option>
+              <option value="verified">{t("status.verified")}</option>
+              <option value="flagged">{t("status.flagged")}</option>
             </select>
             <select
               aria-label="Filter by branch"
@@ -492,7 +511,7 @@ export function DocumentsPage() {
               onChange={(e) => setFilterBranch(e.target.value)}
               className="rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-xs text-slate-200"
             >
-              <option value="all">All Branches</option>
+              <option value="all">{t("docs.filter.allBranches")}</option>
               {branchOptions.map(([code, name]) => (
                 <option key={code} value={code}>
                   {code} — {name}
@@ -525,17 +544,12 @@ export function DocumentsPage() {
           <TableSkeleton rows={5} cols={7} />
         ) : filteredDocs.length === 0 ? (
           <EmptyStateCard
-            title={docs.length === 0 ? "No documents uploaded in this branch yet" : "No documents match these filters"}
+            title={docs.length === 0 ? t("docs.emptyTitle") : t("docs.emptyFilteredTitle")}
             description={
-              docs.length === 0
-                ? "Upload an invoice, Mulkiya, Emirates ID, or Trade Licence above to run OCR extraction."
-                : "Try clearing search text or changing the status/type filter."
+              docs.length === 0 ? t("docs.emptyDesc") : t("docs.emptyFilteredDesc")
             }
-            guide={[
-              "Use 'Load UAE sample document' to test real EN/AR UAE documents immediately.",
-              "OCR highlights missing TRNs, 5% VAT totals, and expired document dates automatically.",
-            ]}
-            actionLabel={docs.length === 0 && samples.length > 0 ? "Load UAE sample document" : "Clear filters"}
+            guide={[t("docs.guide1"), t("docs.guide2")]}
+            actionLabel={docs.length === 0 && samples.length > 0 ? t("docs.loadSample") : t("docs.clearFilters")}
             onAction={() => {
               if (docs.length === 0 && samples.length > 0) {
                 void handleLoadSample(samples[0].filename);
@@ -549,17 +563,17 @@ export function DocumentsPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-start text-xs">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="pb-2.5 pr-3 font-medium">Title / Doc #</th>
-                  <th className="pb-2.5 pr-3 font-medium">Type</th>
-                  <th className="pb-2.5 pr-3 font-medium">Status</th>
-                  <th className="pb-2.5 pr-3 font-medium">Branch</th>
-                  <th className="pb-2.5 pr-3 font-medium">OCR Confidence</th>
-                  <th className="pb-2.5 pr-3 font-medium">Uploaded By</th>
-                  <th className="pb-2.5 pr-3 font-medium">Uploaded At</th>
-                  <th className="pb-2.5 font-medium text-right">Actions</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.title")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.type")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.status")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.branch")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.confidence")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.uploadedBy")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.uploadedAt")}</th>
+                  <th className="pb-2.5 font-medium text-end">{t("docs.col.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -576,33 +590,33 @@ export function DocumentsPage() {
                           : "hover:bg-navy-950/60"
                       }`}
                     >
-                      <td className="py-3 pr-3 align-top">
+                      <td className="py-3 pe-3 align-top">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-white">{doc.title}</span>
                           {isHighlighted && (
                             <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                              NEW
+                              {t("docs.newBadge")}
                             </span>
                           )}
                           <DataQualityBadge reason={titleQuality} />
                         </div>
                         <div className="font-mono text-[11px] text-slate-400">
-                          {doc.doc_number} • {doc.file_name}
+                          <bdi dir="ltr">{doc.doc_number}</bdi> • <bdi dir="ltr">{doc.file_name}</bdi>
                         </div>
                         {doc.mismatches && doc.mismatches.length > 0 && (
                           <div className="text-[11px] text-rose-300 mt-0.5">{doc.mismatches[0]}</div>
                         )}
                       </td>
-                      <td className="py-3 pr-3 align-top text-slate-300 capitalize">
-                        {doc.doc_type.replace(/_/g, " ")}
+                      <td className="py-3 pe-3 align-top text-slate-300">
+                        {t(`docs.type.${doc.doc_type}`, doc.doc_type.replace(/_/g, " "))}
                       </td>
-                      <td className="py-3 pr-3 align-top">
+                      <td className="py-3 pe-3 align-top">
                         <StatusBadge status={doc.status} />
                       </td>
-                      <td className="py-3 pr-3 align-top font-mono text-slate-300">
-                        {doc.branch_code ?? "HQ"}
+                      <td className="py-3 pe-3 align-top font-mono text-slate-300">
+                        <bdi dir="ltr">{doc.branch_code ?? "HQ"}</bdi>
                       </td>
-                      <td className="py-3 pr-3 align-top">
+                      <td className="py-3 pe-3 align-top">
                         <div className="flex items-center gap-2">
                           <div className="h-1.5 w-16 rounded-full bg-slate-800 overflow-hidden">
                             <div
@@ -616,31 +630,35 @@ export function DocumentsPage() {
                               style={{ width: `${Math.min(100, Math.max(0, confidencePct))}%` }}
                             />
                           </div>
-                          <span className="font-mono text-slate-200">{confidencePct}%</span>
+                          <span className="font-mono text-slate-200">
+                            <bdi dir="ltr">{confidencePct}%</bdi>
+                          </span>
                         </div>
                       </td>
-                      <td className="py-3 pr-3 align-top text-slate-300">{doc.uploaded_by ?? "System"}</td>
-                      <td className="py-3 pr-3 align-top text-slate-400 whitespace-nowrap">
-                        {formatDateTime(doc.created_at)}
+                      <td className="py-3 pe-3 align-top text-slate-300">{doc.uploaded_by ?? "System"}</td>
+                      <td className="py-3 pe-3 align-top text-slate-400 whitespace-nowrap">
+                        <bdi dir="ltr">{formatDateTime(doc.created_at)}</bdi>
                       </td>
-                      <td className="py-3 align-top text-right whitespace-nowrap space-x-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setDrawerDoc(doc)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-700 bg-navy-950 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
-                        >
-                          <Eye className="h-3 w-3" /> View fields
-                        </button>
-                        {hasPermission("documents:verify") && doc.status !== "verified" && (
+                      <td className="py-3 align-top text-end whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            disabled={verifyDoc.isPending}
-                            onClick={() => verifyDoc.mutate(doc.id)}
-                            className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+                            onClick={() => setDrawerDoc(doc)}
+                            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-navy-950 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
                           >
-                            <CheckCircle2 className="h-3 w-3" /> Verify
+                            <Eye className="h-3 w-3" /> {t("docs.viewFields")}
                           </button>
-                        )}
+                          {hasPermission("documents:verify") && doc.status !== "verified" && (
+                            <button
+                              type="button"
+                              disabled={verifyDoc.isPending}
+                              onClick={() => verifyDoc.mutate(doc.id)}
+                              className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="h-3 w-3" /> {t("docs.verify")}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -660,18 +678,22 @@ export function DocumentsPage() {
           onClick={() => setDrawerDoc(null)}
         >
           <aside
-            className="h-full w-full max-w-lg overflow-y-auto border-l border-slate-700 bg-navy-900 p-6 shadow-2xl space-y-5"
+            className="h-full w-full max-w-lg overflow-y-auto border-s border-slate-700 bg-navy-900 p-6 shadow-2xl space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-emerald-400">{drawerDoc.doc_number}</span>
+                  <span className="font-mono text-xs text-emerald-400">
+                    <bdi dir="ltr">{drawerDoc.doc_number}</bdi>
+                  </span>
                   <StatusBadge status={drawerDoc.status} />
                 </div>
                 <h3 className="mt-1 text-base font-bold text-white">{drawerDoc.title}</h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  {drawerDoc.file_name} • {drawerDoc.branch_code ?? "HQ"} • {Math.round(drawerDoc.confidence_score * 100)}% OCR confidence
+                  <bdi dir="ltr">{drawerDoc.file_name}</bdi> •{" "}
+                  <bdi dir="ltr">{drawerDoc.branch_code ?? "HQ"}</bdi> •{" "}
+                  <bdi dir="ltr">{Math.round(drawerDoc.confidence_score * 100)}%</bdi> {t("docs.col.confidence")}
                 </p>
               </div>
               <button
@@ -686,7 +708,7 @@ export function DocumentsPage() {
 
             {drawerDoc.mismatches && drawerDoc.mismatches.length > 0 && (
               <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs text-rose-200 space-y-1">
-                <p className="font-semibold text-rose-300">Detected Validation Mismatches</p>
+                <p className="font-semibold text-rose-300">{t("docs.drawer.mismatches")}</p>
                 <ul className="list-disc list-inside space-y-0.5">
                   {drawerDoc.mismatches.map((m) => (
                     <li key={m}>{m}</li>
@@ -697,23 +719,25 @@ export function DocumentsPage() {
 
             {drawerDoc.missing_fields && drawerDoc.missing_fields.length > 0 && (
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-200">
-                <span className="font-semibold text-amber-300">Missing Expected Fields:</span>{" "}
-                {drawerDoc.missing_fields.join(", ")}
+                <span className="font-semibold text-amber-300">{t("docs.drawer.missing")}</span>{" "}
+                <bdi dir="ltr">{drawerDoc.missing_fields.join(", ")}</bdi>
               </div>
             )}
 
             <div>
               <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                Extracted Fields
+                {t("docs.drawer.extractedFields")}
               </h4>
               {Object.keys(drawerDoc.extracted_fields ?? {}).length === 0 ? (
-                <p className="text-xs text-slate-400 italic">No structured regex entities detected in uploaded content.</p>
+                <p className="text-xs text-slate-400 italic">{t("docs.drawer.noEntities")}</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {Object.entries(drawerDoc.extracted_fields).map(([key, val]) => (
                     <div key={key} className="rounded-lg border border-slate-800 bg-navy-950 p-2.5">
                       <p className="text-[10px] font-mono uppercase text-slate-500">{key.replace(/_/g, " ")}</p>
-                      <p className="mt-0.5 text-xs font-medium text-white break-all">{String(val)}</p>
+                      <p className="mt-0.5 text-xs font-medium text-white break-all">
+                        <bdi dir="ltr">{String(val)}</bdi>
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -723,9 +747,12 @@ export function DocumentsPage() {
             {drawerDoc.raw_ocr_text && (
               <div>
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                  Raw OCR Text Excerpt
+                  {t("docs.drawer.rawOcr")}
                 </h4>
-                <pre className="max-h-48 overflow-y-auto rounded-xl border border-slate-800 bg-navy-950 p-3 font-mono text-[11px] text-slate-300 whitespace-pre-wrap">
+                <pre
+                  dir="auto"
+                  className="max-h-48 overflow-y-auto rounded-xl border border-slate-800 bg-navy-950 p-3 font-mono text-[11px] text-slate-300 whitespace-pre-wrap"
+                >
                   {drawerDoc.raw_ocr_text}
                 </pre>
               </div>
@@ -733,7 +760,10 @@ export function DocumentsPage() {
 
             <div className="flex items-center justify-between border-t border-slate-800 pt-4 text-xs">
               <span className="text-slate-400">
-                Uploaded by {drawerDoc.uploaded_by ?? "System"} • {formatDateTime(drawerDoc.created_at)}
+                {t("docs.drawer.uploadedByMeta", {
+                  user: drawerDoc.uploaded_by ?? "System",
+                  date: formatDateTime(drawerDoc.created_at),
+                })}
               </span>
               {hasPermission("documents:verify") && drawerDoc.status !== "verified" && (
                 <button
@@ -742,7 +772,7 @@ export function DocumentsPage() {
                   onClick={() => verifyDoc.mutate(drawerDoc.id)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 font-semibold text-navy-950 hover:bg-emerald-400 disabled:opacity-50"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Verify Document
+                  <CheckCircle2 className="h-3.5 w-3.5" /> {t("docs.verifyFull")}
                 </button>
               )}
             </div>

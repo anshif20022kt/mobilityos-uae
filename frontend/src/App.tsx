@@ -1,6 +1,7 @@
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./app/AuthContext";
+import { LanguageProvider } from "./app/LanguageContext";
 import { BackendWakeupGate } from "./components/BackendWakeupGate";
 import { ToastProvider } from "./components/ToastContext";
 import { EnterpriseShell } from "./components/EnterpriseShell";
@@ -74,15 +75,17 @@ function ProtectedRoutes() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BackendWakeupGate>
-        <AuthProvider>
-          <ToastProvider>
-            <HashRouter>
-              <ProtectedRoutes />
-            </HashRouter>
-          </ToastProvider>
-        </AuthProvider>
-      </BackendWakeupGate>
+      <LanguageProvider>
+        <BackendWakeupGate>
+          <AuthProvider>
+            <ToastProvider>
+              <HashRouter>
+                <ProtectedRoutes />
+              </HashRouter>
+            </ToastProvider>
+          </AuthProvider>
+        </BackendWakeupGate>
+      </LanguageProvider>
     </QueryClientProvider>
   );
 }

@@ -2,7 +2,9 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, MapPin, Plus, Search, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton } from "../../components/DataTableUtils";
 import { ApiError, apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 import type { Branch, Company, Department } from "../../types/api";
 
 const UAE_EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Al Ain"];
@@ -195,14 +197,33 @@ export function OrganizationPage() {
             <MapPin className="h-4 w-4 text-sky-400" />
             Emirate Branches ({filteredBranches.length})
           </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="h-3.5 w-3.5 text-slate-500 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Filter by Emirate, code, name..."
-              className="w-full rounded-lg border border-slate-700 bg-navy-950 pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:border-gold-500 focus:outline-none"
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="h-3.5 w-3.5 text-slate-500 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Filter by Emirate, code, name..."
+                className="w-full rounded-lg border border-slate-700 bg-navy-950 pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:border-gold-500 focus:outline-none"
+              />
+            </div>
+            <ExportCsvButton
+              disabled={filteredBranches.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  "mobilityos-branches.csv",
+                  ["Code", "Branch Name", "Emirate", "Manager", "Address", "HQ"],
+                  filteredBranches.map((b) => [
+                    b.code,
+                    b.name,
+                    b.emirate,
+                    b.manager_name ?? "",
+                    b.address ?? "",
+                    b.is_headquarters ? "HQ" : "Branch",
+                  ]),
+                )
+              }
             />
           </div>
         </div>

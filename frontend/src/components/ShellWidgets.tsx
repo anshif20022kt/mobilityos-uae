@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, AlertTriangle, Bell, Info, Search, Sparkles, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, Bell, Info, Languages, Search, Sparkles, X } from "lucide-react";
 import { useAuth } from "../app/AuthContext";
+import { useLanguage } from "../app/LanguageContext";
 import { apiRequest } from "../lib/api";
 import { StatusBadge } from "./StatusBadge";
 
@@ -46,30 +47,49 @@ const CATEGORY_BADGE_MAP: Record<SearchResultItem["category"], string> = {
 };
 
 export function ReleaseVersionBadge() {
+  const { t } = useLanguage();
   const { data } = useQuery({
     queryKey: ["health-live-version"],
     queryFn: () => apiRequest<{ version?: string; environment?: string }>("/health/live"),
     staleTime: 5 * 60 * 1000,
   });
 
-  const version = data?.version ?? "1.7.0";
+  const version = data?.version ?? "1.8.0";
 
   return (
     <div className="flex items-center gap-2">
-      <span>Release {version}: Enterprise Operations</span>
+      <span>{t("shell.releaseLabel", { version })}</span>
       <span
         title="Loaded with synthetic UAE automotive demonstration records"
         className="hidden md:inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300"
       >
         <Sparkles className="h-2.5 w-2.5" />
-        UAE Demo
+        {t("shell.uaeDemo")}
       </span>
     </div>
   );
 }
 
+export function LanguageToggleButton() {
+  const { lang, toggleLanguage } = useLanguage();
+  return (
+    <button
+      type="button"
+      onClick={toggleLanguage}
+      aria-label={lang === "en" ? "Switch interface to Arabic (RTL)" : "Switch interface to English (LTR)"}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-navy-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-700 hover:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+    >
+      <Languages className="h-3.5 w-3.5 text-gold-400 shrink-0" />
+      <span className={lang === "en" ? "text-gold-400 font-semibold" : "text-slate-400"}>EN</span>
+      <span className="text-slate-600">/</span>
+      <span className={lang === "ar" ? "text-gold-400 font-semibold" : "text-slate-400"}>العربية</span>
+    </button>
+  );
+}
+
 export function GlobalSearchButton() {
   const { accessToken, companyId, branchId } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -125,12 +145,12 @@ export function GlobalSearchButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Global search (Ctrl+K)"
+        aria-label={t("search.aria")}
         className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-navy-900 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-700 hover:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
       >
         <Search className="h-3.5 w-3.5 text-slate-400" />
-        <span className="hidden md:inline">Search...</span>
-        <kbd className="hidden sm:inline rounded border border-slate-700 bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+        <span className="hidden md:inline">{t("search.button")}</span>
+        <kbd dir="ltr" className="hidden sm:inline rounded border border-slate-700 bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
           Ctrl+K
         </kbd>
       </button>
@@ -139,7 +159,7 @@ export function GlobalSearchButton() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Global Enterprise Search"
+          aria-label={t("search.modalAria")}
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm p-4 pt-16 sm:pt-24"
           onClick={() => setOpen(false)}
         >
@@ -168,7 +188,7 @@ export function GlobalSearchButton() {
                     handleSelect(results[activeIndex]);
                   }
                 }}
-                placeholder="Search customers, plates, contracts, invoices, or documents..."
+                placeholder={t("search.placeholder")}
                 className="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
               />
               <button
@@ -184,17 +204,13 @@ export function GlobalSearchButton() {
             <div className="max-h-80 overflow-y-auto p-2">
               {debouncedQuery.length < 2 ? (
                 <p className="px-3 py-6 text-center text-xs text-slate-400">
-                  Type at least 2 characters to search within your authorized tenant & branch scope (e.g.{" "}
-                  <span className="font-mono text-slate-300">DXB</span>,{" "}
-                  <span className="font-mono text-slate-300">Patrol</span>,{" "}
-                  <span className="font-mono text-slate-300">INV</span>,{" "}
-                  <span className="font-mono text-slate-300">Etisalat</span>).
+                  {t("search.emptyPrompt")}
                 </p>
               ) : isFetching ? (
-                <p className="px-3 py-6 text-center text-xs text-slate-400">Searching tenant records...</p>
+                <p className="px-3 py-6 text-center text-xs text-slate-400">{t("search.searching")}</p>
               ) : results.length === 0 ? (
                 <p className="px-3 py-6 text-center text-xs text-slate-400">
-                  No matching records found for &ldquo;{debouncedQuery}&rdquo; in your current scope.
+                  {t("search.noResults", { query: debouncedQuery })}
                 </p>
               ) : (
                 <div className="space-y-1">
@@ -203,16 +219,18 @@ export function GlobalSearchButton() {
                       key={`${item.category}-${item.id}`}
                       type="button"
                       onClick={() => handleSelect(item)}
-                      className={`w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                      className={`w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-start transition-colors ${
                         idx === activeIndex ? "bg-emerald-500/15 border border-emerald-500/30" : "hover:bg-navy-950/80 border border-transparent"
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className={`rounded border px-1.5 py-0.5 text-[10px] font-mono uppercase ${CATEGORY_BADGE_MAP[item.category]}`}>
-                            {item.category}
+                            {t(`search.cat.${item.category}`, item.category)}
                           </span>
-                          <span className="truncate text-xs font-semibold text-white">{item.title}</span>
+                          <span className="truncate text-xs font-semibold text-white">
+                            <bdi dir="ltr">{item.title}</bdi>
+                          </span>
                         </div>
                         <p className="truncate text-[11px] text-slate-400 mt-0.5">{item.subtitle}</p>
                       </div>
@@ -224,8 +242,8 @@ export function GlobalSearchButton() {
             </div>
 
             <div className="flex items-center justify-between border-t border-slate-800 bg-navy-950/80 px-4 py-2 text-[10px] text-slate-500">
-              <span>RBAC & branch-filtered live search</span>
-              <span>↑/↓ navigate • Enter open • Esc close</span>
+              <span>{t("search.footerScope")}</span>
+              <span>{t("search.footerKeys")}</span>
             </div>
           </div>
         </div>
@@ -236,6 +254,7 @@ export function GlobalSearchButton() {
 
 export function NotificationBell() {
   const { accessToken, companyId, branchId } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -276,13 +295,14 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label={`Compliance and operations alerts (${items.length})`}
+        aria-label={t("notif.aria", { count: items.length })}
         className="relative inline-flex items-center justify-center rounded-lg border border-slate-800 bg-navy-900 p-2 text-slate-300 hover:border-slate-700 hover:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
       >
         <Bell className="h-4 w-4" />
         {items.length > 0 && (
           <span
-            className={`absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ${
+            dir="ltr"
+            className={`absolute -top-1.5 -end-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ${
               criticalCount > 0 ? "bg-rose-500" : "bg-amber-500"
             }`}
           >
@@ -295,18 +315,18 @@ export function NotificationBell() {
         <div
           role="region"
           aria-label="Operations notifications"
-          className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-700 bg-navy-900 shadow-2xl z-50 overflow-hidden"
+          className="absolute end-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-700 bg-navy-900 shadow-2xl z-50 overflow-hidden"
         >
           <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
             <span className="text-xs font-semibold text-white">
-              Compliance & Ops Alerts ({items.length})
+              {t("notif.title", { count: items.length })}
             </span>
-            <span className="font-mono text-[10px] text-slate-400">{data?.company_code ?? ""}</span>
+            <span dir="ltr" className="font-mono text-[10px] text-slate-400">{data?.company_code ?? ""}</span>
           </div>
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/80">
             {items.length === 0 ? (
               <p className="px-4 py-6 text-center text-xs text-slate-400">
-                No expiring documents, overdue invoices, or pending approvals in this scope.
+                {t("notif.empty")}
               </p>
             ) : (
               items.map((item) => {
@@ -330,7 +350,7 @@ export function NotificationBell() {
                       setOpen(false);
                       navigate(item.route);
                     }}
-                    className="w-full flex items-start gap-2.5 px-4 py-3 text-left hover:bg-navy-950/70 transition-colors"
+                    className="w-full flex items-start gap-2.5 px-4 py-3 text-start hover:bg-navy-950/70 transition-colors"
                   >
                     <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${iconCls}`} />
                     <div className="min-w-0 flex-1">

@@ -1,4 +1,5 @@
 import { AlertTriangle } from "lucide-react";
+import { useLanguage } from "../app/LanguageContext";
 
 const GREEN_STATUSES = new Set([
   "verified",
@@ -50,6 +51,7 @@ export function StatusBadge({
   label?: string;
   className?: string;
 }) {
+  const { t } = useLanguage();
   const normalized = (status ?? "unknown").toLowerCase().trim();
   let palette = "border-slate-700 bg-slate-800/80 text-slate-300";
   let dot = "bg-slate-400";
@@ -75,7 +77,7 @@ export function StatusBadge({
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium capitalize ${palette} ${className}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      {label ?? normalized.replace(/_/g, " ")}
+      {label ?? t(`status.${normalized}`, normalized.replace(/_/g, " "))}
     </span>
   );
 }
@@ -85,6 +87,7 @@ export function DataQualityBadge({
 }: {
   reason: string | null;
 }) {
+  const { t } = useLanguage();
   if (!reason) return null;
   return (
     <span
@@ -92,7 +95,7 @@ export function DataQualityBadge({
       className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200"
     >
       <AlertTriangle className="h-3 w-3 text-amber-400" />
-      Test / Review Data
+      {t("status.testData")}
     </span>
   );
 }

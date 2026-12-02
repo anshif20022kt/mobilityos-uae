@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, FileSearch, RefreshCw } from "lucide-react";
+import { useLanguage } from "../app/LanguageContext";
 
 export function usePageAutoRefresh(
   onRefresh: () => Promise<unknown> | void,
@@ -50,22 +51,26 @@ export function RefreshStatusBar({
   onRefresh: () => void;
   intervalSeconds?: number;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-navy-900/90 px-2.5 py-1.5 text-[11px] text-slate-400">
       <span>
-        Updated {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+        {t("refresh.updated")}{" "}
+        <bdi dir="ltr">
+          {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+        </bdi>
       </span>
       <span className="hidden sm:inline text-slate-600">•</span>
-      <span className="hidden sm:inline">Auto {intervalSeconds}s</span>
+      <span className="hidden sm:inline">{t("refresh.auto", { seconds: intervalSeconds })}</span>
       <button
         type="button"
         onClick={onRefresh}
         disabled={isRefreshing}
-        aria-label="Refresh page data"
+        aria-label={t("refresh.button")}
         className="inline-flex items-center gap-1 rounded border border-slate-700 bg-navy-950 px-2 py-0.5 text-slate-200 hover:bg-slate-800 disabled:opacity-50"
       >
         <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin text-sky-400" : ""}`} />
-        Refresh
+        {t("refresh.button")}
       </button>
     </div>
   );
@@ -104,7 +109,7 @@ export function EmptyStateCard({
       <h3 className="mt-2 text-sm font-semibold text-white">{title}</h3>
       <p className="mt-1 text-xs text-slate-400 max-w-md mx-auto">{description}</p>
       {guide && guide.length > 0 && (
-        <ul className="mt-3 text-left max-w-md mx-auto space-y-1 text-xs text-slate-400 list-disc list-inside">
+        <ul className="mt-3 text-start max-w-md mx-auto space-y-1 text-xs text-slate-400 list-disc list-inside">
           {guide.map((item) => (
             <li key={item}>{item}</li>
           ))}
@@ -126,12 +131,13 @@ export function EmptyStateCard({
 export function ExportCsvButton({
   onClick,
   disabled = false,
-  label = "Export CSV",
+  label,
 }: {
   onClick: () => void;
   disabled?: boolean;
   label?: string;
 }) {
+  const { t } = useLanguage();
   return (
     <button
       type="button"
@@ -140,7 +146,7 @@ export function ExportCsvButton({
       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-950 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40"
     >
       <Download className="h-3.5 w-3.5" />
-      {label}
+      {label ?? t("export.csv")}
     </button>
   );
 }

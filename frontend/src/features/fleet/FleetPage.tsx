@@ -2,7 +2,9 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Car, Navigation, Plus, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
 import { downloadCsv, validateUaePlate } from "../../lib/validation";
@@ -30,6 +32,7 @@ interface Vehicle {
 
 export function FleetPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const tenant = { accessToken, companyId, branchId };
   const [showAdd, setShowAdd] = useState(false);
@@ -105,12 +108,16 @@ export function FleetPage() {
       await qc.invalidateQueries({ queryKey: ["fleet-summary"] });
       setShowAdd(false);
       setErr(null);
-      showToast({ variant: "success", title: "Vehicle registered", message: `${form.plate_number.toUpperCase()} added to fleet.` });
+      showToast({
+        variant: "success",
+        title: t("fleet.toast.registered"),
+        message: t("fleet.toast.registeredMsg", { plate: form.plate_number.toUpperCase() }),
+      });
     },
     onError: (e) => {
       const msg = e instanceof ApiError ? e.message : "Failed to register vehicle";
       setErr(msg);
-      showToast({ variant: "error", title: "Registration error", message: msg });
+      showToast({ variant: "error", title: t("fleet.toast.regError"), message: msg });
     },
   });
 
@@ -134,18 +141,22 @@ export function FleetPage() {
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
-      showToast({ variant: "success", title: "Branch transfer completed", message: `${transferVeh?.plate_number} reassigned.` });
+      showToast({
+        variant: "success",
+        title: t("fleet.toast.transferred"),
+        message: t("fleet.toast.transferredMsg", { plate: transferVeh?.plate_number ?? "" }),
+      });
       setTransferVeh(null);
     },
   });
 
   return (
-    <div className="space-y-6">
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white">Fleet & Asset Management</h1>
+          <h1 className="text-xl font-bold text-white">{t("fleet.title")}</h1>
           <p className="text-xs text-slate-400">
-            UAE VIN registry, Mulkiya & insurance compliance, Salik/fines, branch transfers & telematics.
+            {t("fleet.subtitle")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -156,7 +167,7 @@ export function FleetPage() {
           />
           {hasPermission("fleet:write") && (
             <button onClick={() => { setErr(null); setShowAdd(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950">
-              <Plus className="h-3.5 w-3.5" /> Register Vehicle
+              <Plus className="h-3.5 w-3.5" /> {t("fleet.registerBtn")}
             </button>
           )}
         </div>
@@ -165,14 +176,31 @@ export function FleetPage() {
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {[
-          { label: "Total Fleet Units", val: `${summary?.total_vehicles ?? 0} (${summary?.available_vehicles ?? 0} Avail)` },
-          { label: "Live Utilization", val: `${summary?.utilization_pct ?? 0}%` },
-          { label: "Fuel & Maintenance", val: `AED ${((summary?.fuel_expense_aed ?? 0) + (summary?.maintenance_expense_aed ?? 0)).toLocaleString("en-AE")}` },
-          { label: "Salik & Traffic Fines", val: `AED ${(summary?.salik_and_fines_aed ?? 0).toLocaleString("en-AE")}` },
+          {
+            label: t("fleet.kpi.units"),
+            val: t("fleet.kpi.avail", {
+              total: summary?.total_vehicles ?? 0,
+              avail: summary?.available_vehicles ?? 0,
+            }),
+            ltr: false,
+          },
+          { label: t("fleet.kpi.util"), val: `${summary?.utilization_pct ?? 0}%`, ltr: true },
+          {
+            label: t("fleet.kpi.maint"),
+            val: `AED ${((summary?.fuel_expense_aed ?? 0) + (summary?.maintenance_expense_aed ?? 0)).toLocaleString("en-AE")}`,
+            ltr: true,
+          },
+          {
+            label: t("fleet.kpi.salik"),
+            val: `AED ${(summary?.salik_and_fines_aed ?? 0).toLocaleString("en-AE")}`,
+            ltr: true,
+          },
         ].map((k) => (
           <div key={k.label} className="rounded-xl border border-slate-800 bg-navy-900/90 p-4">
             <div className="text-xs text-slate-400">{k.label}</div>
-            <div className="mt-2 text-lg font-bold text-white font-mono">{k.val}</div>
+            <div className="mt-2 text-lg font-bold text-white font-mono">
+              {k.ltr ? <bdi dir="ltr">{k.val}</bdi> : k.val}
+            </div>
           </div>
         ))}
       </div>
@@ -182,8 +210,15 @@ export function FleetPage() {
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200 flex items-center gap-2.5">
           <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
           <span>
-            <strong>Mulkiya / Insurance Expiry Alert (30d):</strong>{" "}
-            {summary?.expiring_within_30d.map((d) => `${d.plate_number} (Mulkiya: ${d.mulkiya_expiry})`).join(" • ")}
+            <strong>{t("fleet.expiryAlert")}</strong>{" "}
+            {summary?.expiring_within_30d.map((d, idx) => (
+              <span key={`${d.plate_number}-${idx}`}>
+                {idx > 0 && " • "}
+                <bdi dir="ltr">
+                  {d.plate_number} ({d.mulkiya_expiry})
+                </bdi>
+              </span>
+            ))}
           </span>
         </div>
       )}
@@ -192,7 +227,8 @@ export function FleetPage() {
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Car className="h-4 w-4 text-gold-400" /> Vehicle Registry ({vehicles.length})
+            <Car className="h-4 w-4 text-gold-400" /> {t("fleet.registry")}{" "}
+            <bdi dir="ltr">({vehicles.length})</bdi>
           </div>
           <ExportCsvButton
             disabled={vehicles.length === 0}
@@ -217,42 +253,53 @@ export function FleetPage() {
           />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-start text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
               <tr>
-                <th className="py-2 px-3">Plate / VIN</th>
-                <th className="py-2 px-3">Vehicle</th>
-                <th className="py-2 px-3">Status</th>
-                <th className="py-2 px-3">Daily Rate</th>
-                <th className="py-2 px-3">Odometer</th>
-                <th className="py-2 px-3">Mulkiya Exp.</th>
-                <th className="py-2 px-3">Transfer</th>
+                <th className="py-2 px-3">{t("fleet.col.plateVin")}</th>
+                <th className="py-2 px-3">{t("fleet.col.vehicle")}</th>
+                <th className="py-2 px-3">{t("fleet.col.status")}</th>
+                <th className="py-2 px-3">{t("fleet.col.dailyRate")}</th>
+                <th className="py-2 px-3">{t("fleet.col.odometer")}</th>
+                <th className="py-2 px-3">{t("fleet.col.mulkiyaExp")}</th>
+                <th className="py-2 px-3">{t("fleet.col.transfer")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
               {vehicles.map((v) => (
                 <tr key={v.id} className="hover:bg-navy-850/60">
                   <td className="py-2.5 px-3">
-                    <div className="font-mono font-semibold text-gold-400">{v.plate_number}</div>
-                    <div className="font-mono text-[10px] text-slate-500">{v.vin}</div>
+                    <div className="font-mono font-semibold text-gold-400">
+                      <bdi dir="ltr">{v.plate_number}</bdi>
+                    </div>
+                    <div className="font-mono text-[10px] text-slate-500">
+                      <bdi dir="ltr">{v.vin}</bdi>
+                    </div>
                   </td>
-                  <td className="py-2.5 px-3 text-slate-100">{v.year} {v.make} {v.model}</td>
+                  <td className="py-2.5 px-3 text-slate-100">
+                    <bdi dir="ltr">
+                      {v.year} {v.make} {v.model}
+                    </bdi>
+                  </td>
                   <td className="py-2.5 px-3">
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-mono uppercase ${
-                      v.status === "available" ? "bg-emerald-500/15 text-emerald-300" :
-                      v.status === "rented" ? "bg-sky-500/15 text-sky-300" : "bg-amber-500/15 text-amber-300"
-                    }`}>{v.status}</span>
+                    <StatusBadge status={v.status} />
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-slate-200">AED {v.daily_rate_aed}</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-300">{v.odometer_km.toLocaleString()} km</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-300">{v.mulkiya_expiry}</td>
+                  <td className="py-2.5 px-3 font-mono text-slate-200">
+                    <bdi dir="ltr">AED {v.daily_rate_aed}</bdi>
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-slate-300">
+                    <bdi dir="ltr">{v.odometer_km.toLocaleString()} km</bdi>
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-slate-300">
+                    <bdi dir="ltr">{v.mulkiya_expiry}</bdi>
+                  </td>
                   <td className="py-2.5 px-3">
                     {hasPermission("fleet:write") && branches.length > 1 && (
                       <button
                         onClick={() => { setTransferVeh(v); setTargetBranchId(branches.find((b) => b.id !== v.branch_id)?.id || ""); }}
                         className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-navy-800"
                       >
-                        Transfer
+                        {t("fleet.transferBtn")}
                       </button>
                     )}
                   </td>
@@ -268,20 +315,24 @@ export function FleetPage() {
         <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Navigation className="h-4 w-4 text-sky-400" /> GPS / Telematics Interface
+              <Navigation className="h-4 w-4 text-sky-400" /> {t("fleet.telematics")}
             </div>
             <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-mono text-amber-300">
-              SIMULATED TELEMETRY MODE
+              {t("fleet.simulatedBadge")}
             </span>
           </div>
           <p className="text-[11px] text-slate-400 mb-3">{telematics.disclaimer}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {telematics.units.map((u) => (
               <div key={u.vehicle_id} className="rounded-lg border border-slate-800 bg-navy-950/70 p-3 text-xs">
-                <div className="font-mono font-semibold text-gold-400">{u.plate_number}</div>
+                <div className="font-mono font-semibold text-gold-400">
+                  <bdi dir="ltr">{u.plate_number}</bdi>
+                </div>
                 <div className="text-slate-300 text-[11px]">{u.make_model}</div>
                 <div className="mt-1.5 font-mono text-[10px] text-sky-300">
-                  {u.lat.toFixed(4)}°N, {u.lng.toFixed(4)}°E • {u.speed_kmh} km/h
+                  <bdi dir="ltr">
+                    {u.lat.toFixed(4)}°N, {u.lng.toFixed(4)}°E • {u.speed_kmh} km/h
+                  </bdi>
                 </div>
               </div>
             ))}
@@ -294,24 +345,24 @@ export function FleetPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-navy-900 p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-white">Register Fleet Vehicle</h3>
+              <h3 className="text-sm font-semibold text-white">{t("fleet.modal.registerTitle")}</h3>
               <button onClick={() => setShowAdd(false)}><X className="h-4 w-4 text-slate-400" /></button>
             </div>
             {err && <div className="mb-3 rounded bg-rose-500/10 p-2 text-xs text-rose-300">{err}</div>}
             <form onSubmit={handleRegisterVehicle} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2">
-                <input required placeholder="VIN (17 chars)" value={form.vin} onChange={(e) => setForm({ ...form, vin: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
-                <input required placeholder="Plate (DXB-A-1020)" value={form.plate_number} onChange={(e) => setForm({ ...form, plate_number: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input required dir="ltr" placeholder={t("fleet.modal.vin")} value={form.vin} onChange={(e) => setForm({ ...form, vin: e.target.value })} className="text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input required dir="ltr" placeholder={t("fleet.modal.plate")} value={form.plate_number} onChange={(e) => setForm({ ...form, plate_number: e.target.value })} className="text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <input required placeholder="Make" value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
-                <input required placeholder="Model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input required placeholder={t("fleet.modal.make")} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input required placeholder={t("fleet.modal.model")} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <input required type="number" placeholder="Daily Rate AED" value={form.daily_rate_aed} onChange={(e) => setForm({ ...form, daily_rate_aed: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
-                <input required type="number" placeholder="Monthly Rate AED" value={form.monthly_rate_aed} onChange={(e) => setForm({ ...form, monthly_rate_aed: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input required dir="ltr" type="number" placeholder={t("fleet.modal.dailyRate")} value={form.daily_rate_aed} onChange={(e) => setForm({ ...form, daily_rate_aed: e.target.value })} className="text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input required dir="ltr" type="number" placeholder={t("fleet.modal.monthlyRate")} value={form.monthly_rate_aed} onChange={(e) => setForm({ ...form, monthly_rate_aed: e.target.value })} className="text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               </div>
-              <button type="submit" disabled={createVeh.isPending} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950">Save Vehicle</button>
+              <button type="submit" disabled={createVeh.isPending} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950">{t("fleet.modal.save")}</button>
             </form>
           </div>
         </div>
@@ -321,15 +372,17 @@ export function FleetPage() {
       {transferVeh && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-navy-900 p-6">
-            <h3 className="text-sm font-semibold text-white mb-3">Transfer {transferVeh.plate_number}</h3>
+            <h3 className="text-sm font-semibold text-white mb-3">
+              {t("fleet.modal.transferTitle", { plate: transferVeh.plate_number })}
+            </h3>
             <select value={targetBranchId} onChange={(e) => setTargetBranchId(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-white mb-4">
               {branches.filter((b) => b.id !== transferVeh.branch_id).map((b) => (
                 <option key={b.id} value={b.id}>{b.code} — {b.name}</option>
               ))}
             </select>
             <div className="flex gap-2">
-              <button onClick={() => setTransferVeh(null)} className="flex-1 rounded-lg border border-slate-700 py-2 text-xs text-slate-300">Cancel</button>
-              <button onClick={() => doTransfer.mutate()} className="flex-1 rounded-lg bg-gold-500 py-2 text-xs font-semibold text-navy-950">Confirm Transfer</button>
+              <button onClick={() => setTransferVeh(null)} className="flex-1 rounded-lg border border-slate-700 py-2 text-xs text-slate-300">{t("fleet.modal.cancel")}</button>
+              <button onClick={() => doTransfer.mutate()} className="flex-1 rounded-lg bg-gold-500 py-2 text-xs font-semibold text-navy-950">{t("fleet.modal.confirmTransfer")}</button>
             </div>
           </div>
         </div>

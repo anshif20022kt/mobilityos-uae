@@ -19,12 +19,16 @@ import {
   YAxis,
 } from "recharts";
 import { useAuth } from "../../app/AuthContext";
-import { RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { useLanguage } from "../../app/LanguageContext";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { StatusBadge } from "../../components/StatusBadge";
 import { apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 import type { DashboardSummary } from "../../types/api";
 
 export function CommandCentrePage() {
   const { accessToken, companyId, branchId } = useAuth();
+  const { t, isRtl } = useLanguage();
   const navigate = useNavigate();
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -54,40 +58,56 @@ export function CommandCentrePage() {
   if (error || !data) {
     return (
       <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-6 text-sm text-rose-300">
-        Failed to load Executive Command Centre metrics. Verify API connectivity.
+        {t("dash.loadError")}
       </div>
     );
   }
 
   const kpis = [
     {
-      label: "Accessible Emirate Branches",
-      value: `${data.accessible_branches} / ${data.total_branches}`,
+      label: t("dash.kpi.branches"),
+      value: (
+        <bdi dir="ltr">
+          {data.accessible_branches} / {data.total_branches}
+        </bdi>
+      ),
       sub: data.active_branch_scope_name,
       icon: MapPin,
       accent: "text-gold-400",
       route: "/organization",
     },
     {
-      label: "Active Workforce & Cost Centers",
-      value: `${data.active_users} Staff`,
-      sub: `${data.total_departments} Departments in ${data.company_code}`,
+      label: t("dash.kpi.workforce"),
+      value: t("dash.kpi.workforceVal", { count: data.active_users }),
+      sub: t("dash.kpi.workforceSub", { count: data.total_departments, code: data.company_code }),
       icon: Users,
       accent: "text-sky-400",
       route: "/hr",
     },
     {
-      label: "UAE VAT & Trade Compliance",
-      value: `${data.currency} • ${data.vat_rate.toFixed(2)}% VAT`,
-      sub: `TRN ${data.trn} • Lic ${data.trade_license_no}`,
+      label: t("dash.kpi.vat"),
+      value: (
+        <>
+          <bdi dir="ltr">
+            {data.currency} • {data.vat_rate.toFixed(2)}%
+          </bdi>{" "}
+          {t("shell.vatLabel")}
+        </>
+      ),
+      sub: (
+        <bdi dir="ltr">
+          TRN {data.trn} • {data.trade_license_no}
+        </bdi>
+      ),
+      titleSub: `TRN ${data.trn} • Lic ${data.trade_license_no}`,
       icon: Building2,
       accent: "text-emerald-400",
       route: "/finance",
     },
     {
-      label: "Security & Audit Events",
-      value: `${data.total_audit_events} Logged`,
-      sub: `${data.security_denied_events_24h} Denied attempts (24h)`,
+      label: t("dash.kpi.audit"),
+      value: t("dash.kpi.auditVal", { count: data.total_audit_events }),
+      sub: t("dash.kpi.auditSub", { count: data.security_denied_events_24h }),
       icon: data.security_denied_events_24h > 0 ? ShieldAlert : ShieldCheck,
       accent: data.security_denied_events_24h > 0 ? "text-amber-400" : "text-emerald-400",
       route: "/audit",
@@ -95,17 +115,17 @@ export function CommandCentrePage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
       {/* Header Banner */}
       <div className="rounded-2xl border border-slate-800/90 bg-gradient-to-r from-navy-900 via-navy-850 to-charcoal-900 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-wider text-gold-400">
-            Executive Command Centre • {data.company_code}
+            {t("dash.eyebrow")} • <bdi dir="ltr">{data.company_code}</bdi>
           </div>
           <h1 className="mt-1 text-2xl font-bold text-white">{data.company_name}</h1>
           <p className="mt-1 text-xs text-slate-400">
-            Active Scope: <span className="text-slate-200 font-medium">{data.active_branch_scope_name}</span> •{" "}
-            {data.total_companies_in_group} Operating Entities in Al Noor Mobility Group
+            {t("dash.activeScope")}: <span className="text-slate-200 font-medium">{data.active_branch_scope_name}</span> •{" "}
+            {t("dash.operatingEntities", { count: data.total_companies_in_group })}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -114,9 +134,11 @@ export function CommandCentrePage() {
             isRefreshing={isRefreshing}
             onRefresh={() => void triggerRefresh()}
           />
-          <div className="rounded-xl border border-slate-700/80 bg-navy-950/70 px-4 py-2.5 text-right">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400">Primary Currency</div>
-            <div className="text-sm font-mono font-semibold text-gold-400">AED (UAE Dirham)</div>
+          <div className="rounded-xl border border-slate-700/80 bg-navy-950/70 px-4 py-2.5 text-end">
+            <div className="text-[10px] uppercase tracking-wider text-slate-400">{t("dash.primaryCurrency")}</div>
+            <div className="text-sm font-mono font-semibold text-gold-400">
+              <bdi dir="ltr">AED</bdi> {isRtl ? "(درهم إماراتي)" : "(UAE Dirham)"}
+            </div>
           </div>
         </div>
       </div>
@@ -130,14 +152,17 @@ export function CommandCentrePage() {
               key={kpi.label}
               type="button"
               onClick={() => navigate(kpi.route)}
-              className="text-left rounded-xl border border-slate-800/90 bg-navy-900/90 p-5 hover:border-gold-500/50 hover:bg-navy-900 transition-colors focus:outline-none focus:ring-1 focus:ring-gold-500"
+              className="text-start rounded-xl border border-slate-800/90 bg-navy-900/90 p-5 hover:border-gold-500/50 hover:bg-navy-900 transition-colors focus:outline-none focus:ring-1 focus:ring-gold-500"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-400">{kpi.label}</span>
                 <Icon className={`h-4 w-4 ${kpi.accent}`} />
               </div>
               <div className="mt-3 text-xl font-bold text-white tracking-tight">{kpi.value}</div>
-              <div className="mt-1 text-[11px] text-slate-400 truncate" title={kpi.sub}>
+              <div
+                className="mt-1 text-[11px] text-slate-400 truncate"
+                title={kpi.titleSub ?? (typeof kpi.sub === "string" ? kpi.sub : undefined)}
+              >
                 {kpi.sub}
               </div>
             </button>
@@ -152,15 +177,15 @@ export function CommandCentrePage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-semibold text-white">
-                Emirates Operational Footprint
+                {t("dash.emirateChart")}
               </h2>
               <p className="text-xs text-slate-400">
-                Live branches & departments visible under your current tenant scope
+                {t("dash.emirateSub")}
               </p>
             </div>
           </div>
 
-          <div className="h-64 w-full">
+          <div className="h-64 w-full" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.emirate_distribution} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
@@ -174,8 +199,8 @@ export function CommandCentrePage() {
                     fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="branch_count" name="Branches" fill="#D4A338" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="department_count" name="Departments" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="branch_count" name={t("dash.chart.branches")} fill="#D4A338" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="department_count" name={t("dash.chart.departments")} fill="#38BDF8" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -183,15 +208,35 @@ export function CommandCentrePage() {
 
         {/* Recent Security & Audit Activity Feed */}
         <div className="lg:col-span-2 rounded-xl border border-slate-800/90 bg-navy-900/90 p-5 flex flex-col">
-          <h2 className="text-sm font-semibold text-white">Recent Audit Activity</h2>
-          <p className="text-xs text-slate-400 mb-4">
-            Real-time immutable events for {data.company_code}
-          </p>
+          <div className="flex items-start justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-white">{t("dash.recentAudit")}</h2>
+              <p className="text-xs text-slate-400">
+                {t("dash.recentAuditSub", { code: data.company_code })}
+              </p>
+            </div>
+            <ExportCsvButton
+              disabled={data.recent_audit_events.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  "mobilityos-recent-audit.csv",
+                  ["Action", "Actor", "Resource Type", "Status", "Created At"],
+                  data.recent_audit_events.map((evt) => [
+                    evt.action,
+                    evt.actor_email ?? "system",
+                    evt.resource_type,
+                    evt.status,
+                    evt.created_at,
+                  ]),
+                )
+              }
+            />
+          </div>
 
-          <div className="space-y-2.5 flex-1 overflow-y-auto max-h-64 pr-1">
+          <div className="space-y-2.5 flex-1 overflow-y-auto max-h-64 pe-1">
             {data.recent_audit_events.length === 0 ? (
               <div className="text-xs text-slate-500 py-8 text-center">
-                No audit events recorded for this company yet.
+                {t("dash.recentAuditEmpty")}
               </div>
             ) : (
               data.recent_audit_events.map((evt) => (
@@ -200,22 +245,14 @@ export function CommandCentrePage() {
                   className="rounded-lg border border-slate-800 bg-navy-950/70 px-3 py-2.5 flex items-start justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-mono text-slate-200 truncate">{evt.action}</div>
+                    <div className="text-xs font-mono text-slate-200 truncate">
+                      <bdi dir="ltr">{evt.action}</bdi>
+                    </div>
                     <div className="text-[11px] text-slate-400 truncate">
-                      {evt.actor_email ?? "system"} • {evt.resource_type}
+                      <bdi dir="ltr">{evt.actor_email ?? "system"}</bdi> • {evt.resource_type}
                     </div>
                   </div>
-                  <span
-                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                      evt.status === "success"
-                        ? "bg-emerald-500/15 text-emerald-400"
-                        : evt.status === "denied"
-                        ? "bg-amber-500/15 text-amber-400"
-                        : "bg-rose-500/15 text-rose-400"
-                    }`}
-                  >
-                    {evt.status}
-                  </span>
+                  <StatusBadge status={evt.status} />
                 </div>
               ))
             )}
@@ -228,10 +265,10 @@ export function CommandCentrePage() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Enterprise Platform Architecture — 12 Core Modules
+              {t("dash.matrixTitle")}
             </h2>
             <p className="text-xs text-slate-400">
-              Release 1 establishes multi-company isolation, RBAC, and audit governance for all downstream modules.
+              {t("dash.matrixSub")}
             </p>
           </div>
         </div>

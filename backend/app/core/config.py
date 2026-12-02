@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "MOBILITYOS UAE"
-    APP_VERSION: str = "1.7.0"
+    APP_VERSION: str = "1.8.0"
     APP_ENV: Literal["development", "demo", "test", "staging", "production"] = "development"
     DEBUG: bool = True
     DEMO_MODE: bool = False

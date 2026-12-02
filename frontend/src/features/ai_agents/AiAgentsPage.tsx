@@ -2,9 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Cpu, Loader2, PlugZap, RefreshCw, RotateCw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 import {
   AGENT_PROMPT_PRESETS,
   AgentResponseCard,
@@ -341,7 +343,19 @@ export function AiAgentsPage() {
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-            <h3 className="text-sm font-semibold text-white mb-3">ERP Synchronization Queue (Odoo & SAP Adapters) ({syncQueue.length})</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-semibold text-white">ERP Synchronization Queue (Odoo & SAP Adapters) ({syncQueue.length})</h3>
+              <ExportCsvButton
+                disabled={syncQueue.length === 0}
+                onClick={() =>
+                  downloadCsv(
+                    "mobilityos-erp-sync-queue.csv",
+                    ["Provider", "Entity Type", "Entity ID", "Status", "Attempts", "Last Error"],
+                    syncQueue.map((q) => [q.provider, q.entity_type, q.entity_id, q.status, q.attempts, q.last_error ?? ""]),
+                  )
+                }
+              />
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs font-mono">
                 <thead className="border-b border-slate-800 text-[10px] uppercase text-slate-400">

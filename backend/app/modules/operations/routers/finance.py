@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import Response
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +31,7 @@ from app.modules.operations.schemas import (
     FinancePaymentRead,
 )
 from app.services.audit_service import record_audit_event
+from app.services.pdf_export import generate_enterprise_pdf
 
 router = APIRouter(prefix="/finance", tags=["Finance & Odoo ERP"])
 
@@ -285,3 +287,49 @@ async def sync_invoice_to_odoo(
         "odoo_connected": True,
         "message": "Odoo connector ready for live JSON-RPC dispatch.",
     }
+
+
+@router.get("/invoices/{invoice_id}/pdf", summary="Export official Tax Invoice / Vendor Bill PDF")
+async def export_invoice_pdf(
+    invoice_id: UUID,
+    ctx: TenantContext = Depends(require_permission("finance:read")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    inv = await db.scalar(
+        apply_branch_scope(select(FinanceInvoice).where(FinanceInvoice.id == invoice_id), FinanceInvoice, ctx)
+    )
+    if inv is None:
+        raise AppError(code="INVOICE_NOT_FOUND", message="Invoice not found in active scope.", status_code=404)
+
+    outstanding = max(Decimal("0.00"), inv.total_aed - inv.paid_aed)
+    pdf_bytes = generate_enterprise_pdf(
+        title=f"UAE TAX INVOICE / BILL: {inv.invoice_number}",
+        subtitle=f"FTA TRN: {ctx.company.trn} | VAT Rate: {ctx.company.vat_rate}% | Type: {inv.invoice_type}",
+        company_name=ctx.company.name,
+        metadata=[
+            ("Invoice Number", inv.invoice_number),
+            ("Document Status", inv.status.upper()),
+            ("Issue Date", inv.issue_date.isoformat()),
+            ("Due Date", inv.due_date.isoformat()),
+            ("Company TRN", ctx.company.trn),
+            ("Odoo Sync Status", inv.sync_status),
+        ],
+        lines=[
+            "UAE VAT LEDGER BREAKDOWN",
+            "--------------------------------------------------------------------------------",
+            f"Subtotal (Excl. VAT) : AED {float(inv.subtotal_aed):,.2f}",
+            f"UAE VAT ({inv.vat_rate}%)      : AED {float(inv.vat_amount_aed):,.2f}",
+            f"Total Payable        : AED {float(inv.total_aed):,.2f}",
+            f"Settled / Paid       : AED {float(inv.paid_aed):,.2f}",
+            f"Outstanding Balance  : AED {float(outstanding):,.2f}",
+            "",
+            f"Notes: Official VAT export scoped to {ctx.company.code} "
+            f"({ctx.active_branch.code if ctx.active_branch else 'All Accessible Branches'}).",
+        ],
+        footer_note=f"MOBILITYOS UAE Finance Export | TRN {ctx.company.trn}",
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{inv.invoice_number}.pdf"'},
+    )

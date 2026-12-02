@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import io
 import json
 import re
 from datetime import UTC, date, datetime
@@ -10,9 +9,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, Header, UploadFile, status
 from fastapi.responses import Response
-from PIL import Image
 from pydantic import BaseModel
-from pypdf import PdfReader
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +28,7 @@ from app.models.automation import (
 )
 from app.models.operations import ProcurementPurchaseOrder
 from app.models.organization import Branch
+from app.modules.automation.ocr_engine import extract_document_text
 from app.modules.automation.uae_samples import list_sample_documents, read_sample_document_bytes
 from app.modules.operations.helpers import (
     apply_branch_scope,
@@ -61,29 +59,14 @@ def _extract_ocr_text_and_fields(
     doc_type: str,
     manual_text_hint: str | None = None,
 ) -> tuple[str, dict, list[str], float, str, date | None]:
-    extracted_text = ""
-    if "pdf" in mime_type.lower() or filename.lower().endswith(".pdf"):
-        try:
-            reader = PdfReader(io.BytesIO(raw_bytes))
-            extracted_text = "\n".join(page.extract_text() or "" for page in reader.pages).strip()
-        except Exception:
-            extracted_text = ""
-    elif mime_type.startswith("image/") or filename.lower().endswith((".png", ".jpg", ".jpeg")):
-        try:
-            img = Image.open(io.BytesIO(raw_bytes))
-            extracted_text = f"[IMAGE {img.format} {img.width}x{img.height}px]"
-        except Exception:
-            extracted_text = ""
-    else:
-        extracted_text = raw_bytes.decode("utf-8", errors="ignore").strip()
-
-    if manual_text_hint:
-        extracted_text = f"{extracted_text}\n{manual_text_hint}".strip()
+    extracted_text, ocr_engine = extract_document_text(
+        raw_bytes, filename, mime_type, manual_text_hint
+    )
 
     has_arabic = bool(re.search(r"[\u0600-\u06FF]", extracted_text))
     ocr_lang = "en+ar" if has_arabic else "en"
 
-    fields: dict = {}
+    fields: dict = {"ocr_engine": ocr_engine}
     if eid_match := re.search(r"784-\d{4}-\d{7}-\d", extracted_text):
         fields["emirates_id_no"] = eid_match.group(0)
     if trn_match := re.search(r"\b100\d{12}\b", extracted_text):

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
+import { AlertCircle, FileDown, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
-import { ApiError, apiRequest } from "../../lib/api";
-import { downloadCsv } from "../../lib/validation";
+import { API_BASE_URL, ApiError, apiRequest } from "../../lib/api";
+import { downloadAuthorizedPdf, downloadCsv } from "../../lib/validation";
 
 interface RentalContract {
   id: string;
@@ -224,7 +224,29 @@ export function RentalsPage() {
                   <td className="py-2.5 px-3">
                     <StatusBadge status={c.status} />
                   </td>
-                  <td className="py-2.5 px-3">
+                  <td className="py-2.5 px-3 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadAuthorizedPdf(
+                          API_BASE_URL,
+                          `/rentals/contracts/${c.id}/pdf`,
+                          `${c.contract_number}.pdf`,
+                          tenant,
+                        ).then(() =>
+                          showToast({ variant: "success", title: `Exported ${c.contract_number}.pdf` }),
+                        ).catch((err) =>
+                          showToast({
+                            variant: "error",
+                            title: "PDF export failed",
+                            message: err instanceof Error ? err.message : "Permission or network error",
+                          }),
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[10px] text-gold-300 hover:bg-navy-800"
+                    >
+                      <FileDown className="h-3 w-3" /> PDF
+                    </button>
                     {hasPermission("rentals:write") && c.status !== "completed" && (
                       <button
                         onClick={() => returnVehicle.mutate(c.id)}

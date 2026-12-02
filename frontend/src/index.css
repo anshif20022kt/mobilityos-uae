@@ -3,6 +3,14 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    font-family: "Inter", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+  }
+
+  html[lang="ar"] body {
+    font-family: "Noto Sans Arabic", "Inter", system-ui, -apple-system, sans-serif;
+  }
+
   body {
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }

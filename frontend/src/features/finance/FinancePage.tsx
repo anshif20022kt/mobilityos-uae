@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Landmark, Plus, RefreshCw, X } from "lucide-react";
+import { CheckCircle2, FileDown, Landmark, Plus, RefreshCw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
-import { apiRequest } from "../../lib/api";
-import { downloadCsv } from "../../lib/validation";
+import { API_BASE_URL, apiRequest } from "../../lib/api";
+import { downloadAuthorizedPdf, downloadCsv } from "../../lib/validation";
 
 interface Invoice {
   id: string;
@@ -237,6 +237,28 @@ export function FinancePage() {
                           <RefreshCw className="h-2.5 w-2.5" /> Odoo
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void downloadAuthorizedPdf(
+                            API_BASE_URL,
+                            `/finance/invoices/${inv.id}/pdf`,
+                            `${inv.invoice_number}.pdf`,
+                            tenant,
+                          ).then(() =>
+                            showToast({ variant: "success", title: `Exported ${inv.invoice_number}.pdf` }),
+                          ).catch((err) =>
+                            showToast({
+                              variant: "error",
+                              title: "PDF export failed",
+                              message: err instanceof Error ? err.message : "Permission or network error",
+                            }),
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[10px] text-gold-300 hover:bg-navy-800"
+                      >
+                        <FileDown className="h-2.5 w-2.5" /> PDF
+                      </button>
                     </td>
                   </tr>
                 );
@@ -248,7 +270,19 @@ export function FinancePage() {
 
       {/* Bank Reconciliation */}
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <h2 className="text-sm font-semibold text-white mb-3">Payments & Bank Reconciliation ({payments.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="text-sm font-semibold text-white">Payments & Bank Reconciliation ({payments.length})</h2>
+          <ExportCsvButton
+            disabled={payments.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-payments.csv",
+                ["Date", "Reference", "Method", "Amount AED", "Reconciled"],
+                payments.map((p) => [p.payment_date, p.reference_no, p.method, p.amount_aed, p.reconciled]),
+              )
+            }
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">

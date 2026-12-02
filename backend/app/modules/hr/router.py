@@ -4,7 +4,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +19,7 @@ from app.modules.operations.helpers import (
     resolve_target_branch_id,
 )
 from app.services.audit_service import record_audit_event
+from app.services.pdf_export import generate_enterprise_pdf
 
 router = APIRouter(prefix="/hr", tags=["HR & UAE Compliance"])
 
@@ -481,3 +482,51 @@ async def prepare_wps_payroll(
         "missing_iban_employees": missing_iban,
         "total_net_aed": float(run.total_net_aed),
     }
+
+
+@router.get("/payroll-runs/{run_id}/pdf", summary="Export WPS Payroll Preview & SIF Summary PDF")
+async def export_payroll_pdf(
+    run_id: UUID,
+    ctx: TenantContext = Depends(require_permission("hr:read")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    run = await db.scalar(
+        apply_optional_branch_scope(
+            select(HrPayrollRun).where(HrPayrollRun.id == run_id),
+            HrPayrollRun,
+            ctx,
+            allow_company_wide_null=False,
+        )
+    )
+    if run is None:
+        raise AppError(
+            code="PAYROLL_RUN_NOT_FOUND",
+            message="Payroll run not found in active company/branch scope.",
+            status_code=404,
+        )
+
+    sif_lines = (run.wps_sif_preview or "").splitlines()
+    pdf_bytes = generate_enterprise_pdf(
+        title=f"UAE WPS PAYROLL SIF PREVIEW: {run.period_month}",
+        subtitle=f"MoHRE Establishment Lic: {ctx.company.trade_license_no} | Status: {run.wps_validation_status}",
+        company_name=ctx.company.name,
+        metadata=[
+            ("Payroll Period", run.period_month),
+            ("WPS Status", run.wps_validation_status),
+            ("Employees Paid", str(run.employee_count)),
+            ("Emiratisation Rate", f"{float(run.emiratisation_pct):.2f}%"),
+            ("Total Gross (AED)", f"AED {float(run.total_gross_aed):,.2f}"),
+            ("Total Net (AED)", f"AED {float(run.total_net_aed):,.2f}"),
+        ],
+        lines=[
+            "UAE WAGE PROTECTION SYSTEM (WPS) SIF RECORDS",
+            "--------------------------------------------------------------------------------",
+            *sif_lines,
+        ],
+        footer_note=f"CONFIDENTIAL WPS PAYROLL EXPORT | {ctx.company.code} {run.period_month}",
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="WPS-{ctx.company.code}-{run.period_month}.pdf"'},
+    )

@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, GitBranch, Play, RotateCw, ShieldAlert, ShieldCheck, Workflow, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
-import { RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 
 export function AutomationPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
@@ -256,7 +257,19 @@ export function AutomationPage() {
 
       {/* Execution History */}
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <h2 className="text-sm font-semibold text-white mb-3">Execution History & Dead-Letter Handling ({executions.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="text-sm font-semibold text-white">Execution History & Dead-Letter Handling ({executions.length})</h2>
+          <ExportCsvButton
+            disabled={executions.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-automation-executions.csv",
+                ["Executed At", "HMAC Verified", "Attempts", "Status"],
+                executions.map((ex) => [ex.executed_at, ex.signature_verified, ex.attempts, ex.status]),
+              )
+            }
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">

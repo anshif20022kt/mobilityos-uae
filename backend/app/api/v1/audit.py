@@ -1,5 +1,7 @@
+from datetime import UTC, date, datetime, time
+
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.tenancy import TenantContext, apply_audit_scope, require_permission
@@ -15,6 +17,11 @@ async def list_audit_logs(
     action: str | None = Query(default=None, max_length=96),
     status_filter: str | None = Query(default=None, alias="status", max_length=24),
     resource_type: str | None = Query(default=None, max_length=64),
+    actor_email: str | None = Query(default=None, max_length=160),
+    user: str | None = Query(default=None, max_length=160),
+    module: str | None = Query(default=None, max_length=64),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     ctx: TenantContext = Depends(require_permission("audit:read")),
@@ -27,6 +34,21 @@ async def list_audit_logs(
         conditions.append(AuditLog.status == status_filter)
     if resource_type:
         conditions.append(AuditLog.resource_type == resource_type)
+    user_term = (actor_email or user or "").strip()
+    if user_term:
+        conditions.append(AuditLog.actor_email.ilike(f"%{user_term}%"))
+    if module and module.lower() != "all":
+        mod = module.strip()
+        conditions.append(
+            or_(
+                AuditLog.resource_type.ilike(f"%{mod}%"),
+                AuditLog.action.ilike(f"{mod}:%"),
+            )
+        )
+    if date_from:
+        conditions.append(AuditLog.created_at >= datetime.combine(date_from, time.min, tzinfo=UTC))
+    if date_to:
+        conditions.append(AuditLog.created_at <= datetime.combine(date_to, time.max, tzinfo=UTC))
 
     total = (
         await db.scalar(

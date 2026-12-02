@@ -39,3 +39,4 @@ infra/backups/
 .DS_Store
 .vscode/
 .idea/
+frontend/tsconfig.tsbuildinfo
