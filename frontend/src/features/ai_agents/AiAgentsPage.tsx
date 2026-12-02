@@ -1,8 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Cpu, PlugZap, RefreshCw, RotateCw, Send, ShieldCheck, Sparkles } from "lucide-react";
+import { Bot, Cpu, Loader2, PlugZap, RefreshCw, RotateCw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { StatusBadge } from "../../components/StatusBadge";
+import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
+import {
+  AGENT_PROMPT_PRESETS,
+  AgentResponseCard,
+  DEFAULT_AGENT_PROMPTS,
+} from "./AgentResponseCard";
 
 interface AgentSpec {
   agent_id: string;
@@ -36,6 +43,7 @@ interface SuiteOutput {
 export function AiAgentsPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
   const qc = useQueryClient();
+  const { showToast } = useToast();
   const tenant = { accessToken, companyId, branchId };
   const [tab, setTab] = useState<"agents" | "intel" | "ml" | "integrations">("agents");
   const [selectedAgent, setSelectedAgent] = useState("executive_intelligence");
@@ -43,6 +51,8 @@ export function AiAgentsPage() {
   const [proposeAction, setProposeAction] = useState(true);
   const [invokeErr, setInvokeErr] = useState<string | null>(null);
   const [suiteOut, setSuiteOut] = useState<SuiteOutput | null>(null);
+
+  const presetPrompts = AGENT_PROMPT_PRESETS[selectedAgent] ?? DEFAULT_AGENT_PROMPTS;
 
   const { data: agents = [] } = useQuery({
     queryKey: ["ai-agents-catalog", companyId],
@@ -184,6 +194,19 @@ export function AiAgentsPage() {
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
                 <ShieldCheck className="h-4 w-4 text-emerald-400" /> Controlled Execution Console
               </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-slate-400 mr-1">Example prompts:</span>
+                {presetPrompts.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setPrompt(chip)}
+                    className="rounded-full border border-slate-700 bg-navy-950 px-2.5 py-1 text-[11px] text-slate-300 hover:border-gold-500/50 hover:text-gold-300 transition-colors text-left"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
               {invokeErr && <div className="rounded bg-rose-500/10 p-2.5 text-xs text-rose-300">{invokeErr}</div>}
               <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3.5 py-2.5 text-xs text-white" />
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -191,23 +214,48 @@ export function AiAgentsPage() {
                   <input type="checkbox" checked={proposeAction} onChange={(e) => setProposeAction(e.target.checked)} />
                   Queue human-approval action for state changes
                 </label>
-                <button onClick={() => invokeMut.mutate()} disabled={invokeMut.isPending} className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-4 py-2 text-xs font-semibold text-navy-950">
-                  <Send className="h-3.5 w-3.5" /> {invokeMut.isPending ? "Running..." : "Execute Agent"}
+                <button
+                  onClick={() => {
+                    setInvokeErr(null);
+                    invokeMut.mutate(undefined, {
+                      onSuccess: () => showToast({ variant: "success", title: "AI agent analysis completed" }),
+                      onError: (err) =>
+                        showToast({
+                          variant: "error",
+                          title: "Agent execution failed",
+                          message: err instanceof ApiError ? err.message : "Permission or API error",
+                        }),
+                    });
+                  }}
+                  disabled={invokeMut.isPending}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-4 py-2 text-xs font-semibold text-navy-950 disabled:opacity-60"
+                >
+                  {invokeMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  {invokeMut.isPending ? "Running..." : "Execute Agent"}
                 </button>
               </div>
             </div>
           )}
 
-          <div className="space-y-3">
-            {runs.map((r) => (
-              <div key={r.id} className="rounded-xl border border-slate-800 bg-navy-900/90 p-4 space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-gold-400">{r.agent_name}</span>
-                  <span className="font-mono text-slate-400">Conf {r.confidence_score}% • {r.status}</span>
-                </div>
-                <pre className="rounded-lg bg-navy-950 border border-slate-800 p-3 text-slate-100 whitespace-pre-wrap font-sans">{r.response_text}</pre>
+          {invokeMut.isPending && (
+            <div className="rounded-xl border border-gold-500/30 bg-gold-500/5 p-4 flex items-center gap-3 text-xs text-gold-200">
+              <Loader2 className="h-4 w-4 animate-spin text-gold-400" />
+              Running LangGraph agent tools & RAG retrieval within your RBAC scope...
+            </div>
+          )}
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span className="font-semibold text-white">Agent Run History ({runs.length})</span>
+              <span>Structured domain insights • Click copy to export any briefing</span>
+            </div>
+            {runs.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-800 bg-navy-900/60 p-6 text-center text-xs text-slate-400">
+                Select an agent and pick an example prompt above to generate a live UAE operations briefing.
               </div>
-            ))}
+            ) : (
+              runs.map((r) => <AgentResponseCard key={r.id} run={r} />)
+            )}
           </div>
         </div>
       )}
@@ -310,7 +358,7 @@ export function AiAgentsPage() {
                     <tr key={q.id}>
                       <td className="py-2 px-2 uppercase text-gold-400">{q.provider}</td>
                       <td className="py-2 px-2 text-slate-200">{q.entity_type} ({q.entity_id.slice(0, 8)}...)</td>
-                      <td className="py-2 px-2 text-amber-300">{q.status}</td>
+                      <td className="py-2 px-2"><StatusBadge status={q.status} /></td>
                       <td className="py-2 px-2 text-slate-300">{q.attempts}</td>
                       <td className="py-2 px-2">
                         {hasPermission("integrations:write") && (

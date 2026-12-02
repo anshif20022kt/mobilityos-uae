@@ -503,21 +503,40 @@ async def orchestrate_hr_to_wps(
         f"EDR,{e.employee_code},{e.wps_routing_code or '2026100'},{e.bank_iban or 'MISSING'},{e.basic_salary_aed},{e.allowances_aed},0.00"
         for e in employees
     ]
-    run = HrPayrollRun(
-        company_id=ctx.company.id,
-        branch_id=ctx.active_branch.id if ctx.active_branch else None,
-        period_month=period_month,
-        employee_count=len(employees),
-        total_gross_aed=total_gross,
-        total_deductions_aed=Decimal("0.00"),
-        total_net_aed=total_gross,
-        emiratisation_pct=em_pct,
-        wps_validation_status="ready_for_submission",
-        wps_sif_preview="\n".join(sif_lines),
-        created_by_id=ctx.user.id,
+    target_branch_id = ctx.active_branch.id if ctx.active_branch else None
+    branch_cond = (
+        HrPayrollRun.branch_id.is_(None)
+        if target_branch_id is None
+        else HrPayrollRun.branch_id == target_branch_id
     )
-    db.add(run)
-    await db.flush()
+    existing_run = await db.scalar(
+        select(HrPayrollRun)
+        .where(
+            HrPayrollRun.company_id == ctx.company.id,
+            branch_cond,
+            HrPayrollRun.period_month == period_month,
+        )
+        .order_by(desc(HrPayrollRun.created_at))
+        .limit(1)
+    )
+    if existing_run is not None:
+        run = existing_run
+    else:
+        run = HrPayrollRun(
+            company_id=ctx.company.id,
+            branch_id=target_branch_id,
+            period_month=period_month,
+            employee_count=len(employees),
+            total_gross_aed=total_gross,
+            total_deductions_aed=Decimal("0.00"),
+            total_net_aed=total_gross,
+            emiratisation_pct=em_pct,
+            wps_validation_status="ready_for_submission",
+            wps_sif_preview="\n".join(sif_lines),
+            created_by_id=ctx.user.id,
+        )
+        db.add(run)
+        await db.flush()
 
     corr_id = f"SAGA-WPS-{uuid4().hex[:10].upper()}"
     trace = [

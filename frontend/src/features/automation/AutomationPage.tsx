@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, GitBranch, Play, RotateCw, ShieldAlert, ShieldCheck, Workflow, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
 
 export function AutomationPage() {
@@ -10,11 +12,14 @@ export function AutomationPage() {
   const tenant = { accessToken, companyId, branchId };
   const [sagaFeedback, setSagaFeedback] = useState<string | null>(null);
 
-  const { data: workflows = [] } = useQuery({
+  const { showToast } = useToast();
+  const { data: workflows = [], refetch: refetchWorkflows } = useQuery({
     queryKey: ["auto-workflows", companyId],
     queryFn: () => apiRequest<Array<{ id: string; code: string; name: string; trigger_event: string; n8n_workflow_id: string; requires_human_approval: boolean; last_run_at: string | null }>>("/automation/workflows", { tenant }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchWorkflows(), 45000);
 
   const { data: executions = [] } = useQuery({
     queryKey: ["auto-executions", companyId],
@@ -68,10 +73,11 @@ export function AutomationPage() {
         tenant,
         body: JSON.stringify({ decision, notes: `Decided in Automation Centre (${decision})` }),
       }),
-    onSuccess: async () => {
+    onSuccess: async (_res, vars) => {
       await qc.invalidateQueries({ queryKey: ["auto-approvals"] });
       await qc.invalidateQueries({ queryKey: ["auto-executions"] });
       await qc.invalidateQueries({ queryKey: ["proc-pos"] });
+      showToast({ variant: vars.decision === "approved" ? "success" : "info", title: `Approval ${vars.decision}` });
     },
   });
 
@@ -80,6 +86,7 @@ export function AutomationPage() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["auto-approvals"] });
       setSagaFeedback("Approval escalated to Group Executive tier.");
+      showToast({ variant: "warning", title: "Approval escalated", message: "Routed to Group Executive tier." });
     },
   });
 
@@ -88,18 +95,31 @@ export function AutomationPage() {
     onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: ["orchestration-sagas"] });
       await qc.invalidateQueries({ queryKey: ["hr-payroll"] });
-      setSagaFeedback(`Saga ${res.correlation_id} completed: WPS SIF prepared (AED ${res.total_net_aed.toLocaleString("en-AE")}).`);
+      const msg = `Saga ${res.correlation_id} completed: WPS SIF prepared (AED ${res.total_net_aed.toLocaleString("en-AE")}).`;
+      setSagaFeedback(msg);
+      showToast({ variant: "success", title: "HR → WPS Saga completed", message: msg });
     },
-    onError: (e) => setSagaFeedback(e instanceof ApiError ? e.message : "Saga execution failed"),
+    onError: (e) => {
+      const msg = e instanceof ApiError ? e.message : "Saga execution failed";
+      setSagaFeedback(msg);
+      showToast({ variant: "error", title: "Saga failed", message: msg });
+    },
   });
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-white">Workflow Automation & Cross-Module Orchestration</h1>
-        <p className="text-xs text-slate-400">
-          Transaction-safe sagas, HMAC-SHA256 n8n webhooks, approval escalation, retry/dead-letter handling & consistency checks.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-white">Workflow Automation & Cross-Module Orchestration</h1>
+          <p className="text-xs text-slate-400">
+            Transaction-safe sagas, HMAC-SHA256 n8n webhooks, approval escalation, retry/dead-letter handling & consistency checks.
+          </p>
+        </div>
+        <RefreshStatusBar
+          lastUpdated={lastUpdated}
+          isRefreshing={isRefreshing}
+          onRefresh={() => void triggerRefresh()}
+        />
       </div>
 
       {sagaFeedback && (

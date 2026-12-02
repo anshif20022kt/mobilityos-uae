@@ -1,0 +1,6 @@
+أمر شراء - PURCHASE ORDER (SYNTHETIC DEMO)
+Company: Al Noor Prestige Motors LLC (ANPM - DXB-HQ)
+PO Number: PO-ANPM-2026-1001
+Supplier: Al Futtaim Genuine Spare Parts LLC | TRN: 100112233400003
+Items: 20x Ceramic Brake Kits + Synthetic Oil Drums
+Subtotal AED: 14000.00 | VAT 5% AED: 700.00 | TOTAL AED: 14700.00

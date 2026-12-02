@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   Building2,
@@ -18,13 +19,15 @@ import {
   YAxis,
 } from "recharts";
 import { useAuth } from "../../app/AuthContext";
+import { RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { apiRequest } from "../../lib/api";
 import type { DashboardSummary } from "../../types/api";
 
 export function CommandCentrePage() {
   const { accessToken, companyId, branchId } = useAuth();
+  const navigate = useNavigate();
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["dashboard-summary", companyId, branchId],
     queryFn: () =>
       apiRequest<DashboardSummary>("/dashboard/summary", {
@@ -32,6 +35,8 @@ export function CommandCentrePage() {
       }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetch(), 45000);
 
   if (isLoading) {
     return (
@@ -61,6 +66,7 @@ export function CommandCentrePage() {
       sub: data.active_branch_scope_name,
       icon: MapPin,
       accent: "text-gold-400",
+      route: "/organization",
     },
     {
       label: "Active Workforce & Cost Centers",
@@ -68,6 +74,7 @@ export function CommandCentrePage() {
       sub: `${data.total_departments} Departments in ${data.company_code}`,
       icon: Users,
       accent: "text-sky-400",
+      route: "/hr",
     },
     {
       label: "UAE VAT & Trade Compliance",
@@ -75,6 +82,7 @@ export function CommandCentrePage() {
       sub: `TRN ${data.trn} • Lic ${data.trade_license_no}`,
       icon: Building2,
       accent: "text-emerald-400",
+      route: "/finance",
     },
     {
       label: "Security & Audit Events",
@@ -82,6 +90,7 @@ export function CommandCentrePage() {
       sub: `${data.security_denied_events_24h} Denied attempts (24h)`,
       icon: data.security_denied_events_24h > 0 ? ShieldAlert : ShieldCheck,
       accent: data.security_denied_events_24h > 0 ? "text-amber-400" : "text-emerald-400",
+      route: "/audit",
     },
   ];
 
@@ -99,7 +108,12 @@ export function CommandCentrePage() {
             {data.total_companies_in_group} Operating Entities in Al Noor Mobility Group
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <RefreshStatusBar
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void triggerRefresh()}
+          />
           <div className="rounded-xl border border-slate-700/80 bg-navy-950/70 px-4 py-2.5 text-right">
             <div className="text-[10px] uppercase tracking-wider text-slate-400">Primary Currency</div>
             <div className="text-sm font-mono font-semibold text-gold-400">AED (UAE Dirham)</div>
@@ -112,9 +126,11 @@ export function CommandCentrePage() {
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
-            <div
+            <button
               key={kpi.label}
-              className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5 hover:border-slate-700 transition-colors"
+              type="button"
+              onClick={() => navigate(kpi.route)}
+              className="text-left rounded-xl border border-slate-800/90 bg-navy-900/90 p-5 hover:border-gold-500/50 hover:bg-navy-900 transition-colors focus:outline-none focus:ring-1 focus:ring-gold-500"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-400">{kpi.label}</span>
@@ -124,7 +140,7 @@ export function CommandCentrePage() {
               <div className="mt-1 text-[11px] text-slate-400 truncate" title={kpi.sub}>
                 {kpi.sub}
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

@@ -44,11 +44,11 @@ async def test_release_13_hr_uae_compliance_and_wps(client: AsyncClient):
     assert eosb.status_code == 200
     assert eosb.json()["estimated_gratuity_aed"] > 20000.0
 
-    # Prepare WPS SIF payroll
+    # Prepare WPS SIF payroll (201 on new period, 200 if already seeded for current month)
     wps_resp = await client.post(
         "/api/v1/hr/payroll-runs/prepare",
         headers=tariq,
-        json={"period_month": date.today().strftime("%Y-%m")},
+        json={"period_month": "2027-02"},
     )
     assert wps_resp.status_code == 201
     assert wps_resp.json()["wps_validation_status"] == "ready_for_submission"

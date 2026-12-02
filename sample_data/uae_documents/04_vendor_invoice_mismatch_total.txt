@@ -1,0 +1,9 @@
+فاتورة ضريبية - TAX INVOICE (DELIBERATE MISMATCH DEMO)
+Supplier: Al Futtaim Genuine Spare Parts LLC
+TRN: 100112233400003
+Invoice Number: VINV-2026-9914
+Reference PO: PO-2026-0412
+Subtotal AED: 26000.00
+VAT 5% AED: 1300.00
+TOTAL AED: 27300.00
+NOTE: Intentional AED 2,100 overcharge vs PO-2026-0412 (25,200.00) to trigger OCR mismatch flag.

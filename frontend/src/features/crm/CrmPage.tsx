@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, MessageSquare, Plus, Search, Users, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { DataQualityBadge, StatusBadge } from "../../components/StatusBadge";
+import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
+import { detectLowQualityText, downloadCsv, validateUaePhone, validateUaeTrn } from "../../lib/validation";
 
 interface Customer {
   id: string;
@@ -77,11 +81,14 @@ export function CrmPage() {
     enabled: Boolean(accessToken && companyId),
   });
 
-  const { data: customers = [] } = useQuery({
+  const { showToast } = useToast();
+  const { data: customers = [], refetch: refetchCustomers } = useQuery({
     queryKey: ["crm-customers", companyId, branchId],
     queryFn: () => apiRequest<Customer[]>("/crm/customers", { tenant }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchCustomers(), 45000);
 
   const { data: opportunities = [] } = useQuery({
     queryKey: ["crm-opps", companyId, branchId],
@@ -119,9 +126,30 @@ export function CrmPage() {
       await qc.invalidateQueries({ queryKey: ["crm-summary"] });
       setShowCustModal(false);
       setErrorMsg(null);
+      showToast({ variant: "success", title: "Customer created", message: `${custForm.name} added to CRM registry.` });
     },
-    onError: (e) => setErrorMsg(e instanceof ApiError ? e.message : "Failed to create customer"),
+    onError: (e) => {
+      const msg = e instanceof ApiError ? e.message : "Failed to create customer";
+      setErrorMsg(msg);
+      showToast({ variant: "error", title: "Validation error", message: msg });
+    },
   });
+
+  const handleSubmitCustomer = (e: React.FormEvent) => {
+    e.preventDefault();
+    const phoneErr = validateUaePhone(custForm.phone);
+    if (phoneErr) {
+      setErrorMsg(phoneErr);
+      return;
+    }
+    const trnErr = validateUaeTrn(custForm.trn);
+    if (trnErr) {
+      setErrorMsg(trnErr);
+      return;
+    }
+    setErrorMsg(null);
+    createCust.mutate();
+  };
 
   const createOpp = useMutation({
     mutationFn: () =>
@@ -171,29 +199,36 @@ export function CrmPage() {
             UAE corporate & VIP customer 360 profiles, sales pipeline, churn scoring & WhatsApp adapter.
           </p>
         </div>
-        {hasPermission("crm:write") && (
-          <div className="flex gap-2">
-            <button
-              onClick={() => {
-                setErrorMsg(null);
-                setShowCustModal(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
-            >
-              <Plus className="h-3.5 w-3.5" /> New Customer
-            </button>
-            <button
-              onClick={() => {
-                setErrorMsg(null);
-                setOppForm((p) => ({ ...p, customer_id: customers[0]?.id || "" }));
-                setShowOppModal(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-900 hover:bg-navy-800 px-3.5 py-2 text-xs font-medium text-slate-200"
-            >
-              <Plus className="h-3.5 w-3.5" /> New Opportunity
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshStatusBar
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void triggerRefresh()}
+          />
+          {hasPermission("crm:write") && (
+            <>
+              <button
+                onClick={() => {
+                  setErrorMsg(null);
+                  setShowCustModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
+              >
+                <Plus className="h-3.5 w-3.5" /> New Customer
+              </button>
+              <button
+                onClick={() => {
+                  setErrorMsg(null);
+                  setOppForm((p) => ({ ...p, customer_id: customers[0]?.id || "" }));
+                  setShowOppModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-900 hover:bg-navy-800 px-3.5 py-2 text-xs font-medium text-slate-200"
+              >
+                <Plus className="h-3.5 w-3.5" /> New Opportunity
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* KPI Strip */}
@@ -217,13 +252,35 @@ export function CrmPage() {
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Users className="h-4 w-4 text-gold-400" /> Customer Master Registry ({filtered.length})
           </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="h-3.5 w-3.5 text-slate-500 absolute left-3 top-2.5" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search customer, Emirate..."
-              className="w-full rounded-lg border border-slate-700 bg-navy-950 pl-8 pr-3 py-1.5 text-xs text-white"
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="h-3.5 w-3.5 text-slate-500 absolute left-3 top-2.5" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search customer, Emirate..."
+                className="w-full rounded-lg border border-slate-700 bg-navy-950 pl-8 pr-3 py-1.5 text-xs text-white"
+              />
+            </div>
+            <ExportCsvButton
+              disabled={filtered.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  "mobilityos-customers.csv",
+                  ["Name", "Type", "Segment", "Emirate", "Phone", "Trade Licence", "TRN", "LTV AED", "Churn Risk %"],
+                  filtered.map((c) => [
+                    c.name,
+                    c.customer_type,
+                    c.segment,
+                    c.emirate,
+                    c.phone,
+                    c.trade_license_no ?? "",
+                    c.trn ?? "",
+                    c.lifetime_value_aed,
+                    c.churn_risk_score,
+                  ]),
+                )
+              }
             />
           </div>
         </div>
@@ -244,7 +301,15 @@ export function CrmPage() {
               {filtered.map((c) => (
                 <tr key={c.id} className="hover:bg-navy-850/60">
                   <td className="py-3 px-3">
-                    <div className="font-medium text-white">{c.name}</div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium text-white">{c.name}</span>
+                      <DataQualityBadge
+                        reason={
+                          detectLowQualityText(c.name, "Customer name") ??
+                          detectLowQualityText(c.trade_license_no, "Trade Licence")
+                        }
+                      />
+                    </div>
                     <div className="text-[11px] text-slate-400">{c.phone}</div>
                   </td>
                   <td className="py-3 px-3 text-slate-300">
@@ -297,9 +362,7 @@ export function CrmPage() {
                 <tr key={o.id}>
                   <td className="py-2.5 px-3 font-medium text-slate-100">{o.title}</td>
                   <td className="py-2.5 px-3">
-                    <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[10px] font-mono uppercase text-sky-300">
-                      {o.stage}
-                    </span>
+                    <StatusBadge status={o.stage} />
                   </td>
                   <td className="py-2.5 px-3 font-mono text-gold-400">
                     AED {Number(o.estimated_value_aed).toLocaleString("en-AE")}
@@ -375,7 +438,7 @@ export function CrmPage() {
               <button onClick={() => setShowCustModal(false)}><X className="h-4 w-4 text-slate-400" /></button>
             </div>
             {errorMsg && <div className="mb-3 rounded bg-rose-500/10 p-2 text-xs text-rose-300">{errorMsg}</div>}
-            <form onSubmit={(e) => { e.preventDefault(); createCust.mutate(); }} className="space-y-3 text-xs">
+            <form onSubmit={handleSubmitCustomer} className="space-y-3 text-xs">
               <input required placeholder="Customer / Company Name" value={custForm.name} onChange={(e) => setCustForm({ ...custForm, name: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               <div className="grid grid-cols-2 gap-2">
                 <select value={custForm.customer_type} onChange={(e) => setCustForm({ ...custForm, customer_type: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white">

@@ -2,7 +2,10 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Car, Navigation, Plus, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
+import { downloadCsv, validateUaePlate } from "../../lib/validation";
 import type { Branch } from "../../types/api";
 
 interface Vehicle {
@@ -62,11 +65,14 @@ export function FleetPage() {
     enabled: Boolean(accessToken && companyId),
   });
 
-  const { data: vehicles = [] } = useQuery({
+  const { showToast } = useToast();
+  const { data: vehicles = [], refetch: refetchVehicles } = useQuery({
     queryKey: ["fleet-vehicles", companyId, branchId],
     queryFn: () => apiRequest<Vehicle[]>("/fleet/vehicles", { tenant }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchVehicles(), 45000);
 
   const { data: branches = [] } = useQuery({
     queryKey: ["branches", companyId],
@@ -99,9 +105,25 @@ export function FleetPage() {
       await qc.invalidateQueries({ queryKey: ["fleet-summary"] });
       setShowAdd(false);
       setErr(null);
+      showToast({ variant: "success", title: "Vehicle registered", message: `${form.plate_number.toUpperCase()} added to fleet.` });
     },
-    onError: (e) => setErr(e instanceof ApiError ? e.message : "Failed to register vehicle"),
+    onError: (e) => {
+      const msg = e instanceof ApiError ? e.message : "Failed to register vehicle";
+      setErr(msg);
+      showToast({ variant: "error", title: "Registration error", message: msg });
+    },
   });
+
+  const handleRegisterVehicle = (e: React.FormEvent) => {
+    e.preventDefault();
+    const plateErr = validateUaePlate(form.plate_number);
+    if (plateErr) {
+      setErr(plateErr);
+      return;
+    }
+    setErr(null);
+    createVeh.mutate();
+  };
 
   const doTransfer = useMutation({
     mutationFn: () =>
@@ -112,6 +134,7 @@ export function FleetPage() {
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
+      showToast({ variant: "success", title: "Branch transfer completed", message: `${transferVeh?.plate_number} reassigned.` });
       setTransferVeh(null);
     },
   });
@@ -125,11 +148,18 @@ export function FleetPage() {
             UAE VIN registry, Mulkiya & insurance compliance, Salik/fines, branch transfers & telematics.
           </p>
         </div>
-        {hasPermission("fleet:write") && (
-          <button onClick={() => { setErr(null); setShowAdd(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950">
-            <Plus className="h-3.5 w-3.5" /> Register Vehicle
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshStatusBar
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void triggerRefresh()}
+          />
+          {hasPermission("fleet:write") && (
+            <button onClick={() => { setErr(null); setShowAdd(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950">
+              <Plus className="h-3.5 w-3.5" /> Register Vehicle
+            </button>
+          )}
+        </div>
       </div>
 
       {/* KPI Strip */}
@@ -160,8 +190,31 @@ export function FleetPage() {
 
       {/* Vehicle Registry */}
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
-          <Car className="h-4 w-4 text-gold-400" /> Vehicle Registry ({vehicles.length})
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Car className="h-4 w-4 text-gold-400" /> Vehicle Registry ({vehicles.length})
+          </div>
+          <ExportCsvButton
+            disabled={vehicles.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-fleet.csv",
+                ["Plate", "VIN", "Make", "Model", "Year", "Category", "Status", "Daily AED", "Odometer km", "Mulkiya Expiry"],
+                vehicles.map((v) => [
+                  v.plate_number,
+                  v.vin,
+                  v.make,
+                  v.model,
+                  v.year,
+                  v.category,
+                  v.status,
+                  v.daily_rate_aed,
+                  v.odometer_km,
+                  v.mulkiya_expiry,
+                ]),
+              )
+            }
+          />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -245,7 +298,7 @@ export function FleetPage() {
               <button onClick={() => setShowAdd(false)}><X className="h-4 w-4 text-slate-400" /></button>
             </div>
             {err && <div className="mb-3 rounded bg-rose-500/10 p-2 text-xs text-rose-300">{err}</div>}
-            <form onSubmit={(e) => { e.preventDefault(); createVeh.mutate(); }} className="space-y-3 text-xs">
+            <form onSubmit={handleRegisterVehicle} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <input required placeholder="VIN (17 chars)" value={form.vin} onChange={(e) => setForm({ ...form, vin: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
                 <input required placeholder="Plate (DXB-A-1020)" value={form.plate_number} onChange={(e) => setForm({ ...form, plate_number: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />

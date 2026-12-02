@@ -1,9 +1,11 @@
+import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +41,14 @@ class EmployeeCreate(BaseModel):
     visa_expiry: date | None = None
     bank_iban: str | None = None
     wps_routing_code: str | None = None
+
+    @field_validator("emirates_id_no")
+    @classmethod
+    def check_emirates_id(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not re.match(r"^784-\d{4}-\d{7}-\d$", cleaned):
+            raise ValueError("Emirates ID must match UAE format 784-YYYY-NNNNNNN-C.")
+        return cleaned
 
 
 class EmployeeRead(BaseModel):
@@ -355,9 +365,19 @@ async def list_payroll_runs(
             ).order_by(desc(HrPayrollRun.created_at))
         )
     ).all()
+    seen_keys: set[tuple[UUID | None, str]] = set()
+    unique_rows: list[HrPayrollRun] = []
+    for r in rows:
+        key = (r.branch_id, r.period_month)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        unique_rows.append(r)
+
     return [
         {
             "id": str(r.id),
+            "branch_id": str(r.branch_id) if r.branch_id else None,
             "period_month": r.period_month,
             "employee_count": r.employee_count,
             "total_gross_aed": float(r.total_gross_aed),
@@ -366,16 +386,45 @@ async def list_payroll_runs(
             "wps_validation_status": r.wps_validation_status,
             "wps_sif_preview": r.wps_sif_preview,
         }
-        for r in rows
+        for r in unique_rows
     ]
 
 
-@router.post("/payroll-runs/prepare", status_code=status.HTTP_201_CREATED)
+@router.post("/payroll-runs/prepare", status_code=status.HTTP_201_CREATED, response_model=None)
 async def prepare_wps_payroll(
     payload: PayrollPrepareRequest,
     ctx: TenantContext = Depends(require_permission("hr:write")),
     db: AsyncSession = Depends(get_db),
-) -> dict:
+) -> dict | JSONResponse:
+    target_branch_id = ctx.active_branch.id if ctx.active_branch else None
+    branch_cond = (
+        HrPayrollRun.branch_id.is_(None)
+        if target_branch_id is None
+        else HrPayrollRun.branch_id == target_branch_id
+    )
+    existing_run = await db.scalar(
+        select(HrPayrollRun)
+        .where(
+            HrPayrollRun.company_id == ctx.company.id,
+            branch_cond,
+            HrPayrollRun.period_month == payload.period_month,
+        )
+        .order_by(desc(HrPayrollRun.created_at))
+        .limit(1)
+    )
+    if existing_run is not None:
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={
+                "id": str(existing_run.id),
+                "period_month": existing_run.period_month,
+                "wps_validation_status": existing_run.wps_validation_status,
+                "missing_iban_employees": [],
+                "total_net_aed": float(existing_run.total_net_aed),
+                "duplicate_prevented": True,
+                "message": f"WPS payroll run already prepared for {payload.period_month} in this scope; returning existing run.",
+            },
+        )
     employees = (
         await db.scalars(
             apply_branch_scope(select(HrEmployee).where(HrEmployee.status == "active"), HrEmployee, ctx)

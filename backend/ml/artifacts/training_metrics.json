@@ -1,0 +1,35 @@
+{
+  "vehicle_maintenance": {
+    "rows": 1000,
+    "features": [
+      "age_months",
+      "odometer_km",
+      "last_service_days",
+      "breakdowns"
+    ],
+    "accuracy": 0.94,
+    "f1": 0.9412
+  },
+  "customer_churn": {
+    "rows": 1000,
+    "features": [
+      "lifetime_value_aed",
+      "tenure_months",
+      "late_payments",
+      "open_complaints"
+    ],
+    "accuracy": 0.97,
+    "f1": 0.9524
+  },
+  "payment_delay": {
+    "rows": 1000,
+    "features": [
+      "invoice_total_aed",
+      "credit_utilization_pct",
+      "prior_overdue_count",
+      "contract_days"
+    ],
+    "accuracy": 0.97,
+    "f1": 0.9538
+  }
+}

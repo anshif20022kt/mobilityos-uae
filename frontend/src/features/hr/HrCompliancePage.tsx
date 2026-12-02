@@ -3,7 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Calculator, FileText, ShieldCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { StatusBadge } from "../../components/StatusBadge";
+import { useToast } from "../../components/ToastContext";
 import { apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 
 interface Employee {
   id: string;
@@ -24,6 +28,7 @@ interface Employee {
 export function HrCompliancePage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
   const qc = useQueryClient();
+  const { showToast } = useToast();
   const tenant = { accessToken, companyId, branchId };
   const [tab, setTab] = useState<"employees" | "leaves" | "payroll">("employees");
   const [eosbResult, setEosbResult] = useState<{ full_name: string; years_of_service: number; estimated_gratuity_aed: number; rule_basis: string } | null>(null);
@@ -42,7 +47,7 @@ export function HrCompliancePage() {
     enabled: Boolean(accessToken && companyId),
   });
 
-  const { data: employees = [] } = useQuery({
+  const { data: employees = [], refetch: refetchEmployees } = useQuery({
     queryKey: ["hr-employees", companyId, branchId],
     queryFn: () => apiRequest<Employee[]>("/hr/employees", { tenant }),
     enabled: Boolean(accessToken && companyId),
@@ -55,10 +60,12 @@ export function HrCompliancePage() {
   });
 
   const { data: payrollRuns = [] } = useQuery({
-    queryKey: ["hr-payroll", companyId],
+    queryKey: ["hr-payroll", companyId, branchId],
     queryFn: () => apiRequest<Array<{ id: string; period_month: string; employee_count: number; total_net_aed: number; emiratisation_pct: number; wps_validation_status: string; wps_sif_preview: string }>>("/hr/payroll-runs", { tenant }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchEmployees(), 45000);
 
   const fetchEosb = async (empId: string) => {
     const res = await apiRequest<{ full_name: string; years_of_service: number; estimated_gratuity_aed: number; rule_basis: string }>(`/hr/employees/${empId}/eosb`, { tenant });
@@ -67,13 +74,39 @@ export function HrCompliancePage() {
 
   const prepareWps = useMutation({
     mutationFn: () =>
-      apiRequest("/hr/payroll-runs/prepare", {
+      apiRequest<{
+        id: string;
+        period_month: string;
+        duplicate_prevented?: boolean;
+        message?: string;
+        total_net_aed: number;
+      }>("/hr/payroll-runs/prepare", {
         method: "POST",
         tenant,
         body: JSON.stringify({ period_month: new Date().toISOString().slice(0, 7) }),
       }),
-    onSuccess: async () => {
+    onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: ["hr-payroll"] });
+      if (res.duplicate_prevented) {
+        showToast({
+          variant: "info",
+          title: `WPS payroll already prepared for ${res.period_month}`,
+          message: res.message ?? "Showing existing payroll run for this branch & period.",
+        });
+      } else {
+        showToast({
+          variant: "success",
+          title: `WPS SIF file prepared (${res.period_month})`,
+          message: `Total Net Payroll: AED ${Number(res.total_net_aed).toLocaleString("en-AE")}`,
+        });
+      }
+    },
+    onError: (err) => {
+      showToast({
+        variant: "error",
+        title: "WPS preparation failed",
+        message: err instanceof Error ? err.message : "Unable to prepare payroll run.",
+      });
     },
   });
 
@@ -95,9 +128,16 @@ export function HrCompliancePage() {
             UAE workforce contracts, Emirates ID/Visa monitoring, Emiratisation, EOSB gratuity & WPS SIF preparation.
           </p>
         </div>
-        <Link to="/identity" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-900 px-3.5 py-2 text-xs font-medium text-sky-300 hover:bg-navy-800">
-          <ShieldCheck className="h-3.5 w-3.5" /> System Users & RBAC Matrix
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshStatusBar
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void triggerRefresh()}
+          />
+          <Link to="/identity" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-900 px-3.5 py-2 text-xs font-medium text-sky-300 hover:bg-navy-800">
+            <ShieldCheck className="h-3.5 w-3.5" /> System Users & RBAC Matrix
+          </Link>
+        </div>
       </div>
 
       {summary && (
@@ -158,8 +198,31 @@ export function HrCompliancePage() {
           )}
 
           <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 overflow-x-auto">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white mb-3">
-              <Users className="h-4 w-4 text-gold-400" /> Employee Compliance Registry ({employees.length})
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Users className="h-4 w-4 text-gold-400" /> Employee Compliance Registry ({employees.length})
+              </div>
+              <ExportCsvButton
+                disabled={employees.length === 0}
+                onClick={() =>
+                  downloadCsv(
+                    "mobilityos-employees.csv",
+                    ["Code", "Full Name", "Nationality", "Job Title", "Emirates ID", "EID Expiry", "Visa Expiry", "Basic AED", "Allowances AED", "Status"],
+                    employees.map((e) => [
+                      e.employee_code,
+                      e.full_name,
+                      e.nationality,
+                      e.job_title,
+                      e.emirates_id_no,
+                      e.emirates_id_expiry,
+                      e.visa_expiry ?? "",
+                      e.basic_salary_aed,
+                      e.allowances_aed,
+                      e.status,
+                    ]),
+                  )
+                }
+              />
             </div>
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
@@ -213,7 +276,7 @@ export function HrCompliancePage() {
                   <div className="text-[11px] text-slate-400">{l.start_date} → {l.end_date} • {l.reason}</div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] uppercase font-mono text-sky-300">{l.status}</span>
+                  <StatusBadge status={l.status} />
                   {l.status === "pending" && hasPermission("hr:write") && (
                     <>
                       <button onClick={() => decideLeave.mutate({ id: l.id, decision: "approved" })} className="rounded bg-emerald-500/20 px-2 py-1 text-[10px] text-emerald-300">Approve</button>
@@ -238,7 +301,10 @@ export function HrCompliancePage() {
             <div key={pr.id} className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-white">Payroll Period {pr.period_month} • {pr.employee_count} Staff</span>
-                <span className="font-mono text-gold-400">Net AED {pr.total_net_aed.toLocaleString("en-AE")} • {pr.wps_validation_status}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-gold-400">Net AED {pr.total_net_aed.toLocaleString("en-AE")}</span>
+                  <StatusBadge status={pr.wps_validation_status} />
+                </div>
               </div>
               <pre className="rounded-lg bg-navy-950 border border-slate-800 p-3 text-[11px] font-mono text-emerald-300 overflow-x-auto">
                 {pr.wps_sif_preview}

@@ -1,0 +1,6 @@
+SYNTHETIC TAX INVOICE - MISSING TRN & VAT DEMO
+Supplier: Unverified Garage Consumables Trading
+Invoice Number: VINV-ERR-005
+Subtotal AED: 4200.00
+TOTAL AED: 4200.00
+NOTE: Missing 15-digit UAE TRN and missing VAT 5% line item.

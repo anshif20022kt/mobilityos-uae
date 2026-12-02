@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PackageSearch, Plus, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { DataQualityBadge, StatusBadge } from "../../components/StatusBadge";
+import { useToast } from "../../components/ToastContext";
 import { apiRequest } from "../../lib/api";
+import { detectLowQualityText, downloadCsv } from "../../lib/validation";
 
 interface Supplier {
   id: string;
@@ -52,11 +56,14 @@ export function ProcurementPage() {
     enabled: Boolean(accessToken && companyId),
   });
 
-  const { data: pos = [] } = useQuery({
+  const { showToast } = useToast();
+  const { data: pos = [], refetch: refetchPos } = useQuery({
     queryKey: ["proc-pos", companyId, branchId],
     queryFn: () => apiRequest<PurchaseOrder[]>("/procurement/purchase-orders", { tenant }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchPos(), 45000);
 
   const { data: parts = [] } = useQuery({
     queryKey: ["proc-parts", companyId, branchId],
@@ -75,16 +82,18 @@ export function ProcurementPage() {
       await qc.invalidateQueries({ queryKey: ["proc-pos"] });
       await qc.invalidateQueries({ queryKey: ["proc-summary"] });
       setShowPo(false);
+      showToast({ variant: "success", title: "Purchase order submitted" });
     },
   });
 
   const poAction = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "approve" | "receive-grn" | "three-way-match" }) =>
       apiRequest(`/procurement/purchase-orders/${id}/${action}`, { method: "POST", tenant }),
-    onSuccess: async () => {
+    onSuccess: async (_res, vars) => {
       await qc.invalidateQueries({ queryKey: ["proc-pos"] });
       await qc.invalidateQueries({ queryKey: ["proc-summary"] });
       await qc.invalidateQueries({ queryKey: ["finance-invoices"] });
+      showToast({ variant: "success", title: `PO ${vars.action.replace(/-/g, " ")} completed` });
     },
   });
 
@@ -97,14 +106,21 @@ export function ProcurementPage() {
             UAE supplier onboarding, RFQ/PO approvals, GRN confirmation, three-way matching & spare parts stock.
           </p>
         </div>
-        {hasPermission("procurement:write") && (
-          <button
-            onClick={() => { setPoForm((p) => ({ ...p, supplier_id: suppliers[0]?.id || "" })); setShowPo(true); }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
-          >
-            <Plus className="h-3.5 w-3.5" /> New Purchase Order
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshStatusBar
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void triggerRefresh()}
+          />
+          {hasPermission("procurement:write") && (
+            <button
+              onClick={() => { setPoForm((p) => ({ ...p, supplier_id: suppliers[0]?.id || "" })); setShowPo(true); }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
+            >
+              <Plus className="h-3.5 w-3.5" /> New Purchase Order
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -123,8 +139,27 @@ export function ProcurementPage() {
 
       {/* Purchase Orders & Three-Way Match Workflow */}
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
-          <PackageSearch className="h-4 w-4 text-gold-400" /> Purchase Orders & Three-Way Matching ({pos.length})
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <PackageSearch className="h-4 w-4 text-gold-400" /> Purchase Orders & Three-Way Matching ({pos.length})
+          </div>
+          <ExportCsvButton
+            disabled={pos.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-purchase-orders.csv",
+                ["PO #", "Notes", "Total AED", "Status", "GRN", "3-Way Match"],
+                pos.map((po) => [
+                  po.po_number,
+                  po.requisition_notes,
+                  po.total_aed,
+                  po.status,
+                  po.grn_received,
+                  po.three_way_matched,
+                ]),
+              )
+            }
+          />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -145,7 +180,7 @@ export function ProcurementPage() {
                   <td className="py-2.5 px-3 text-slate-300 max-w-xs truncate">{po.requisition_notes}</td>
                   <td className="py-2.5 px-3 font-mono text-white">AED {Number(po.total_aed).toLocaleString("en-AE")}</td>
                   <td className="py-2.5 px-3">
-                    <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[10px] font-mono uppercase text-sky-300">{po.status}</span>
+                    <StatusBadge status={po.status} />
                   </td>
                   <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300">
                     {po.grn_received ? "GRN ✓" : "No GRN"} • {po.three_way_matched ? "3-Way ✓" : "Unmatched"}
@@ -176,7 +211,15 @@ export function ProcurementPage() {
             {suppliers.map((s) => (
               <div key={s.id} className="rounded-lg border border-slate-800 bg-navy-950/60 p-3 flex items-center justify-between gap-3 text-xs">
                 <div>
-                  <div className="font-medium text-white">{s.name}</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium text-white">{s.name}</span>
+                    <DataQualityBadge
+                      reason={
+                        detectLowQualityText(s.name, "Supplier name") ??
+                        detectLowQualityText(s.trade_license_no, "Supplier Trade Licence")
+                      }
+                    />
+                  </div>
                   <div className="text-[11px] text-slate-400">{s.emirate} • Lic {s.trade_license_no}</div>
                 </div>
                 <div className="text-right font-mono text-[11px]">

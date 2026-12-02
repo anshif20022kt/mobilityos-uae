@@ -1,0 +1,8 @@
+فاتورة ضريبية اصطناعية - TAX INVOICE (SYNTHETIC DEMO)
+Supplier: Sharjah Precision Diagnostics & Consumables
+TRN: 100441092100003
+Invoice Number: VINV-SHJ-2026-209
+Purchase Order Ref: PO-2026-0415
+Subtotal AED: 16000.00
+VAT 5% AED: 800.00
+TOTAL AED: 16800.00

@@ -1,6 +1,9 @@
+import json
+import pickle
 import time
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, TypedDict
 from uuid import UUID
 
@@ -506,14 +509,49 @@ async def predictive_ml_suite(
     customers = (await db.scalars(apply_branch_scope(select(CrmCustomer), CrmCustomer, ctx))).all()
     invoices = (await db.scalars(apply_branch_scope(select(FinanceInvoice), FinanceInvoice, ctx))).all()
 
-    # 1. Fleet Maintenance Risk (RandomForestClassifier)
-    train_x = [[20000, 12], [45000, 18], [95000, 36], [115000, 48], [18000, 10], [105000, 40]]
-    train_y = [0, 0, 1, 1, 0, 1]
-    rf = RandomForestClassifier(n_estimators=50, random_state=42)
-    rf.fit(np.asarray(train_x, dtype=float), np.asarray(train_y, dtype=int))
+    # 1. Fleet Maintenance Risk (Trained RandomForest artifact when present, bootstrap RF fallback)
+    artifacts_dir = Path(__file__).resolve().parents[3] / "ml" / "artifacts"
+    maint_artifact = artifacts_dir / "vehicle_maintenance_rf.pkl"
+    metrics_artifact = artifacts_dir / "training_metrics.json"
+    trained_metrics = {}
+    if metrics_artifact.is_file():
+        try:
+            trained_metrics = json.loads(metrics_artifact.read_text(encoding="utf-8"))
+        except Exception:
+            trained_metrics = {}
+
+    artifact_loaded = False
+    rf = None
+    if maint_artifact.is_file():
+        try:
+            with maint_artifact.open("rb") as f:
+                bundle = pickle.load(f)
+            rf = bundle.get("model")
+            artifact_loaded = rf is not None
+        except Exception:
+            rf = None
+            artifact_loaded = False
+
+    if rf is None:
+        train_x = [[20000, 12], [45000, 18], [95000, 36], [115000, 48], [18000, 10], [105000, 40]]
+        train_y = [0, 0, 1, 1, 0, 1]
+        rf = RandomForestClassifier(n_estimators=50, random_state=42)
+        rf.fit(np.asarray(train_x, dtype=float), np.asarray(train_y, dtype=int))
+
     maint_predictions = []
     if vehicles:
-        veh_feats = [[float(v.odometer_km), float(max(6, (2026 - v.year) * 12))] for v in vehicles]
+        if artifact_loaded:
+            veh_feats = [
+                [
+                    float(max(6, (2026 - v.year) * 12)),
+                    float(v.odometer_km),
+                    float(min(220, 30 + int(float(v.maintenance_expense_aed) // 45))),
+                    float(1 if float(v.maintenance_expense_aed) >= 5000 else 0),
+                ]
+                for v in vehicles
+            ]
+        else:
+            veh_feats = [[float(v.odometer_km), float(max(6, (2026 - v.year) * 12))] for v in vehicles]
         probs = rf.predict_proba(np.asarray(veh_feats, dtype=float))
         for v, p in zip(vehicles, probs, strict=False):
             score = round(float(p[1]) * 100.0, 1)
@@ -566,9 +604,18 @@ async def predictive_ml_suite(
     r2_score = round(float(ridge.score(hist_x, hist_y)), 3)
 
     return {
-        "provenance_notice": "Vehicle/Customer/Invoice features are read live from scoped PostgreSQL records; baseline training priors are synthetic bootstrap samples until 12+ months of production history accumulate.",
+        "provenance_notice": (
+            "Vehicle/Customer/Invoice features are read live from scoped PostgreSQL records; classifiers trained on synthetic UAE training CSVs (`data/training/*.csv`)."
+            if artifact_loaded
+            else "Vehicle/Customer/Invoice features are read live from scoped PostgreSQL records; baseline training priors are synthetic bootstrap samples until 12+ months of production history accumulate."
+        ),
         "evaluation_metrics": {
-            "maintenance_classifier": "RandomForestClassifier (bootstrap prior, 50 trees)",
+            "maintenance_classifier": (
+                f"RandomForestClassifier (trained 1,000-row artifact, acc={trained_metrics.get('vehicle_maintenance', {}).get('accuracy', 'n/a')})"
+                if artifact_loaded
+                else "RandomForestClassifier (bootstrap prior, 50 trees)"
+            ),
+            "trained_artifacts_loaded": artifact_loaded,
             "customer_segmentation": f"KMeans (k={min(3, max(1, len(customers)))} clusters on live LTV & churn)",
             "invoice_anomaly": "IsolationForest (contamination=0.2 on live invoice totals)",
             "revenue_ridge_r2": r2_score,

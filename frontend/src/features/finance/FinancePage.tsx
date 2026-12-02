@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Landmark, Plus, RefreshCw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { StatusBadge } from "../../components/StatusBadge";
+import { useToast } from "../../components/ToastContext";
 import { apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 
 interface Invoice {
   id: string;
@@ -55,11 +59,14 @@ export function FinancePage() {
     enabled: Boolean(accessToken && companyId),
   });
 
-  const { data: invoices = [] } = useQuery({
+  const { showToast } = useToast();
+  const { data: invoices = [], refetch: refetchInvoices } = useQuery({
     queryKey: ["finance-invoices", companyId, branchId],
     queryFn: () => apiRequest<Invoice[]>("/finance/invoices", { tenant }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchInvoices(), 45000);
 
   const { data: payments = [] } = useQuery({
     queryKey: ["finance-payments", companyId, branchId],
@@ -78,6 +85,7 @@ export function FinancePage() {
       await qc.invalidateQueries({ queryKey: ["finance-invoices"] });
       await qc.invalidateQueries({ queryKey: ["finance-summary"] });
       setShowInv(false);
+      showToast({ variant: "success", title: "Tax invoice / bill created" });
     },
   });
 
@@ -92,6 +100,7 @@ export function FinancePage() {
       await qc.invalidateQueries({ queryKey: ["finance-invoices"] });
       await qc.invalidateQueries({ queryKey: ["finance-payments"] });
       await qc.invalidateQueries({ queryKey: ["finance-summary"] });
+      showToast({ variant: "success", title: "Invoice settled", message: "Payment posted to ledger." });
     },
   });
 
@@ -100,12 +109,16 @@ export function FinancePage() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["finance-payments"] });
       await qc.invalidateQueries({ queryKey: ["finance-invoices"] });
+      showToast({ variant: "success", title: "Payment reconciled" });
     },
   });
 
   const syncOdoo = useMutation({
     mutationFn: (id: string) => apiRequest<{ message: string }>(`/finance/invoices/${id}/sync-odoo`, { method: "POST", tenant }),
-    onSuccess: (res) => setSyncMsg(res.message),
+    onSuccess: (res) => {
+      setSyncMsg(res.message);
+      showToast({ variant: "info", title: "Odoo sync triggered", message: res.message });
+    },
   });
 
   return (
@@ -117,11 +130,18 @@ export function FinancePage() {
             Order-to-cash, Purchase-to-pay, UAE 5% VAT ledger, bank reconciliation & Odoo system-of-record boundary.
           </p>
         </div>
-        {hasPermission("finance:write") && (
-          <button onClick={() => setShowInv(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950">
-            <Plus className="h-3.5 w-3.5" /> Issue Invoice / Bill
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshStatusBar
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void triggerRefresh()}
+          />
+          {hasPermission("finance:write") && (
+            <button onClick={() => setShowInv(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950">
+              <Plus className="h-3.5 w-3.5" /> Issue Invoice / Bill
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Odoo Boundary Banner */}
@@ -154,8 +174,31 @@ export function FinancePage() {
 
       {/* Invoices Table */}
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white mb-3">
-          <Landmark className="h-4 w-4 text-gold-400" /> Invoices & Vendor Bills ({invoices.length})
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Landmark className="h-4 w-4 text-gold-400" /> Invoices & Vendor Bills ({invoices.length})
+          </div>
+          <ExportCsvButton
+            disabled={invoices.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-invoices.csv",
+                ["Invoice #", "Type", "Issue Date", "Due Date", "Subtotal AED", "VAT AED", "Total AED", "Paid AED", "Status", "Odoo Sync"],
+                invoices.map((i) => [
+                  i.invoice_number,
+                  i.invoice_type,
+                  i.issue_date,
+                  i.due_date,
+                  i.subtotal_aed,
+                  i.vat_amount_aed,
+                  i.total_aed,
+                  i.paid_aed,
+                  i.status,
+                  i.sync_status,
+                ]),
+              )
+            }
+          />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -180,10 +223,7 @@ export function FinancePage() {
                     <td className="py-2.5 px-3 font-mono text-white">AED {Number(inv.total_aed).toLocaleString("en-AE")}</td>
                     <td className="py-2.5 px-3 font-mono text-emerald-400">AED {Number(inv.paid_aed).toLocaleString("en-AE")}</td>
                     <td className="py-2.5 px-3">
-                      <span className={`rounded px-2 py-0.5 text-[10px] font-mono uppercase ${
-                        inv.status === "paid" ? "bg-emerald-500/15 text-emerald-300" :
-                        inv.status === "overdue" ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/15 text-amber-300"
-                      }`}>{inv.status}</span>
+                      <StatusBadge status={inv.status} />
                     </td>
                     <td className="py-2.5 px-3 font-mono text-[10px] text-slate-400">{inv.sync_status}</td>
                     <td className="py-2.5 px-3 flex flex-wrap gap-1.5">

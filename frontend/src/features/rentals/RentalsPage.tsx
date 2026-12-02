@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { StatusBadge } from "../../components/StatusBadge";
+import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 
 interface RentalContract {
   id: string;
@@ -49,11 +53,14 @@ export function RentalsPage() {
     enabled: Boolean(accessToken && companyId),
   });
 
-  const { data: contracts = [] } = useQuery({
+  const { showToast } = useToast();
+  const { data: contracts = [], refetch: refetchContracts } = useQuery({
     queryKey: ["rentals-contracts", companyId, branchId],
     queryFn: () => apiRequest<RentalContract[]>("/rentals/contracts", { tenant }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchContracts(), 45000);
 
   const { data: customers = [] } = useQuery({
     queryKey: ["crm-customers", companyId, branchId],
@@ -82,8 +89,13 @@ export function RentalsPage() {
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
       setShowCreate(false);
       setErr(null);
+      showToast({ variant: "success", title: "Rental contract issued", message: "Vehicle handed over & contract billed." });
     },
-    onError: (e) => setErr(e instanceof ApiError ? e.message : "Failed to create rental contract"),
+    onError: (e) => {
+      const msg = e instanceof ApiError ? e.message : "Failed to create rental contract";
+      setErr(msg);
+      showToast({ variant: "error", title: "Contract error", message: msg });
+    },
   });
 
   const returnVehicle = useMutation({
@@ -98,6 +110,7 @@ export function RentalsPage() {
       await qc.invalidateQueries({ queryKey: ["rentals-summary"] });
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
       await qc.invalidateQueries({ queryKey: ["finance-invoices"] });
+      showToast({ variant: "success", title: "Vehicle returned & billed", message: "Fleet status updated & invoice generated." });
     },
   });
 
@@ -110,22 +123,29 @@ export function RentalsPage() {
             Reservations, UAE driver verification, AED + 5% VAT billing, handover/return & overdue alerts.
           </p>
         </div>
-        {hasPermission("rentals:write") && (
-          <button
-            onClick={() => {
-              setErr(null);
-              setForm((p) => ({
-                ...p,
-                customer_id: customers[0]?.id || "",
-                vehicle_id: availVehicles[0]?.id || "",
-              }));
-              setShowCreate(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
-          >
-            <Plus className="h-3.5 w-3.5" /> New Rental Agreement
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshStatusBar
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void triggerRefresh()}
+          />
+          {hasPermission("rentals:write") && (
+            <button
+              onClick={() => {
+                setErr(null);
+                setForm((p) => ({
+                  ...p,
+                  customer_id: customers[0]?.id || "",
+                  vehicle_id: availVehicles[0]?.id || "",
+                }));
+                setShowCreate(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
+            >
+              <Plus className="h-3.5 w-3.5" /> New Rental Agreement
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -150,8 +170,30 @@ export function RentalsPage() {
       )}
 
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
-          <FileSpreadsheet className="h-4 w-4 text-gold-400" /> Rental Agreements ({contracts.length})
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <FileSpreadsheet className="h-4 w-4 text-gold-400" /> Rental Agreements ({contracts.length})
+          </div>
+          <ExportCsvButton
+            disabled={contracts.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-rentals.csv",
+                ["Contract #", "Driver", "Licence", "Start", "End", "Subtotal AED", "VAT AED", "Total AED", "Status"],
+                contracts.map((c) => [
+                  c.contract_number,
+                  c.driver_name,
+                  c.driver_license_no,
+                  c.start_date,
+                  c.end_date,
+                  c.subtotal_aed,
+                  c.vat_amount_aed,
+                  c.total_aed,
+                  c.status,
+                ]),
+              )
+            }
+          />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -180,10 +222,7 @@ export function RentalsPage() {
                   <td className="py-2.5 px-3 font-mono text-slate-400">AED {Number(c.vat_amount_aed).toLocaleString("en-AE")}</td>
                   <td className="py-2.5 px-3 font-mono text-white font-semibold">AED {Number(c.total_aed).toLocaleString("en-AE")}</td>
                   <td className="py-2.5 px-3">
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-mono uppercase ${
-                      c.status === "overdue" ? "bg-rose-500/20 text-rose-300" :
-                      c.status === "completed" ? "bg-emerald-500/15 text-emerald-300" : "bg-sky-500/15 text-sky-300"
-                    }`}>{c.status}</span>
+                    <StatusBadge status={c.status} />
                   </td>
                   <td className="py-2.5 px-3">
                     {hasPermission("rentals:write") && c.status !== "completed" && (

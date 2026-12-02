@@ -1,6 +1,16 @@
 from fastapi import APIRouter
 
-from app.api.v1 import admin, audit, auth, dashboard, health, organization, security, users
+from app.api.v1 import (
+    admin,
+    audit,
+    auth,
+    dashboard,
+    health,
+    organization,
+    security,
+    users,
+    workspace,
+)
 from app.modules.ai_agents.router import ai_router, integrations_router
 from app.modules.analytics.routers.analytics import router as analytics_router
 from app.modules.automation.router import automation_router, documents_router
@@ -35,3 +45,4 @@ api_router.include_router(automation_router)
 api_router.include_router(orchestration_router)
 api_router.include_router(ai_router)
 api_router.include_router(integrations_router)
+api_router.include_router(workspace.router)

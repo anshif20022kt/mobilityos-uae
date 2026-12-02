@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckSquare, Plus, Wrench, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { StatusBadge } from "../../components/StatusBadge";
+import { useToast } from "../../components/ToastContext";
 import { apiRequest } from "../../lib/api";
+import { downloadCsv } from "../../lib/validation";
 
 interface JobCard {
   id: string;
@@ -47,11 +51,14 @@ export function WorkshopPage() {
     enabled: Boolean(accessToken && companyId),
   });
 
-  const { data: jobs = [] } = useQuery({
+  const { showToast } = useToast();
+  const { data: jobs = [], refetch: refetchJobs } = useQuery({
     queryKey: ["workshop-jobs", companyId, branchId],
     queryFn: () => apiRequest<JobCard[]>("/workshop/jobs", { tenant }),
     enabled: Boolean(accessToken && companyId),
   });
+
+  const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchJobs(), 45000);
 
   const { data: vehicles = [] } = useQuery({
     queryKey: ["fleet-vehicles", companyId, branchId],
@@ -75,6 +82,7 @@ export function WorkshopPage() {
       await qc.invalidateQueries({ queryKey: ["workshop-summary"] });
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
       setShowAdd(false);
+      showToast({ variant: "success", title: "Workshop job card opened" });
     },
   });
 
@@ -89,6 +97,7 @@ export function WorkshopPage() {
       await qc.invalidateQueries({ queryKey: ["workshop-jobs"] });
       await qc.invalidateQueries({ queryKey: ["workshop-summary"] });
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
+      showToast({ variant: "success", title: "QA inspection passed", message: "Vehicle released back to active fleet." });
     },
   });
 
@@ -101,14 +110,21 @@ export function WorkshopPage() {
             Job cards, technician labour & parts costing, warranty tracking & QA vehicle release.
           </p>
         </div>
-        {hasPermission("workshop:write") && (
-          <button
-            onClick={() => { setForm((p) => ({ ...p, vehicle_id: vehicles[0]?.id || "" })); setShowAdd(true); }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
-          >
-            <Plus className="h-3.5 w-3.5" /> Open Job Card
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshStatusBar
+            lastUpdated={lastUpdated}
+            isRefreshing={isRefreshing}
+            onRefresh={() => void triggerRefresh()}
+          />
+          {hasPermission("workshop:write") && (
+            <button
+              onClick={() => { setForm((p) => ({ ...p, vehicle_id: vehicles[0]?.id || "" })); setShowAdd(true); }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
+            >
+              <Plus className="h-3.5 w-3.5" /> Open Job Card
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -126,8 +142,27 @@ export function WorkshopPage() {
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
-          <Wrench className="h-4 w-4 text-gold-400" /> Active & Historical Job Cards ({jobs.length})
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Wrench className="h-4 w-4 text-gold-400" /> Active & Historical Job Cards ({jobs.length})
+          </div>
+          <ExportCsvButton
+            disabled={jobs.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "mobilityos-workshop-jobs.csv",
+                ["Job #", "Technician", "Scope of Work", "Total AED", "Status", "QA Passed"],
+                jobs.map((j) => [
+                  j.job_number,
+                  j.technician_name,
+                  j.issue_description,
+                  j.total_cost_aed,
+                  j.status,
+                  j.qa_passed,
+                ]),
+              )
+            }
+          />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -149,7 +184,7 @@ export function WorkshopPage() {
                   <td className="py-2.5 px-3 text-slate-300 max-w-xs truncate">{j.issue_description}</td>
                   <td className="py-2.5 px-3 font-mono text-white">AED {Number(j.total_cost_aed).toLocaleString("en-AE")}</td>
                   <td className="py-2.5 px-3">
-                    <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[10px] font-mono uppercase text-sky-300">{j.status}</span>
+                    <StatusBadge status={j.status} />
                   </td>
                   <td className="py-2.5 px-3">
                     {j.qa_passed ? (

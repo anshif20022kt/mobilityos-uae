@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -53,7 +54,13 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+        safe_errors = jsonable_encoder(exc.errors())
+        first_msg = "Request validation failed"
+        if isinstance(safe_errors, list) and safe_errors:
+            msg = safe_errors[0].get("msg")
+            if isinstance(msg, str) and msg:
+                first_msg = msg.removeprefix("Value error, ").strip()
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            content=_error_payload("VALIDATION_ERROR", "Request validation failed", exc.errors()),
+            content=_error_payload("VALIDATION_ERROR", first_msg, safe_errors),
         )

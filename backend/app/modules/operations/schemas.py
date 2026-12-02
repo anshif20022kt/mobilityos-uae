@@ -3,7 +3,26 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def _validate_uae_trn(value: str | None) -> str | None:
+    if value is None or value == "":
+        return None
+    cleaned = value.strip()
+    if not (len(cleaned) == 15 and cleaned.isdigit()):
+        raise ValueError("UAE TRN must be a 15-digit numeric Tax Registration Number.")
+    return cleaned
+
+
+def _validate_uae_phone(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned.startswith("+971"):
+        raise ValueError("UAE phone number must start with +971.")
+    digits = "".join(ch for ch in cleaned[4:] if ch.isdigit())
+    if not (7 <= len(digits) <= 9):
+        raise ValueError("UAE phone number must include 7-9 digits after +971.")
+    return cleaned
 
 
 # --- CRM ---
@@ -18,6 +37,16 @@ class CrmCustomerCreate(BaseModel):
     emirate: str = "Dubai"
     segment: str = "Corporate Fleet"
     credit_limit_aed: Decimal = Decimal("50000.00")
+
+    @field_validator("trn")
+    @classmethod
+    def check_trn(cls, v: str | None) -> str | None:
+        return _validate_uae_trn(v)
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: str) -> str:
+        return _validate_uae_phone(v)
 
 
 class CrmCustomerRead(BaseModel):
@@ -98,6 +127,15 @@ class FleetVehicleCreate(BaseModel):
     branch_id: UUID | None = None
     vin: str = Field(min_length=6, max_length=32)
     plate_number: str = Field(min_length=3, max_length=32)
+
+    @field_validator("plate_number")
+    @classmethod
+    def check_plate(cls, v: str) -> str:
+        cleaned = v.strip().upper()
+        parts = cleaned.split("-")
+        if len(parts) < 2 or parts[0] not in {"DXB", "AUH", "SHJ", "AJM", "UAQ", "RAK", "FUJ"}:
+            raise ValueError("UAE plate must start with an Emirate prefix (DXB, AUH, SHJ, AJM, UAQ, RAK, FUJ), e.g. DXB-P-44102.")
+        return cleaned
     make: str = Field(min_length=2, max_length=64)
     model: str = Field(min_length=1, max_length=64)
     year: int = Field(ge=2010, le=2028)
@@ -310,6 +348,16 @@ class SupplierCreate(BaseModel):
     phone: str = Field(min_length=6, max_length=32)
     emirate: str = "Dubai"
     category: str = "OEM Spare Parts"
+
+    @field_validator("trn")
+    @classmethod
+    def check_trn(cls, v: str | None) -> str | None:
+        return _validate_uae_trn(v)
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: str) -> str:
+        return _validate_uae_phone(v)
 
 
 class SupplierRead(BaseModel):

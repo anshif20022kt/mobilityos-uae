@@ -1,0 +1,7 @@
+سالك دبي - SALIK TOLL & MOBILITY STATEMENT (SYNTHETIC DEMO)
+Account: SLK-ANPM-DXB-01
+Invoice Number: INV-SALIK-2026-01
+TRN: 100000000000099
+Plate Number: DXB-P-44102 | Crossings: 42 gates (Sheikh Zayed Rd / Garhoud)
+VAT 5% AED: 8.40
+TOTAL AED: 176.40

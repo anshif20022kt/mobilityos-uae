@@ -6,9 +6,10 @@ import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, Header, UploadFile, status
+from fastapi.responses import Response
 from PIL import Image
 from pydantic import BaseModel
 from pypdf import PdfReader
@@ -21,6 +22,7 @@ from app.core.tenancy import TenantContext, require_permission
 from app.db.seed_operations import compute_text_embedding
 from app.db.session import get_db
 from app.models.ai import AiKnowledgeChunk
+from app.models.audit import AuditLog
 from app.models.automation import (
     ApprovalRequest,
     AutomationExecution,
@@ -28,6 +30,8 @@ from app.models.automation import (
     DocumentRecord,
 )
 from app.models.operations import ProcurementPurchaseOrder
+from app.models.organization import Branch
+from app.modules.automation.uae_samples import list_sample_documents, read_sample_document_bytes
 from app.modules.operations.helpers import (
     apply_branch_scope,
     apply_optional_branch_scope,
@@ -96,6 +100,8 @@ def _extract_ocr_text_and_fields(
         fields["employee_code"] = emp_match.group(0).upper()
     if plate_match := re.search(r"\b(?:DXB|AUH|SHJ|AJM)-[A-Z0-9]+-\d+\b", extracted_text, re.I):
         fields["plate_number"] = plate_match.group(0).upper()
+    if pol_match := re.search(r"\bPOL-[A-Z0-9-]+\b", extracted_text, re.I):
+        fields["policy_number"] = pol_match.group(0).upper()
     if total_match := re.search(r"(?:TOTAL|AMOUNT)\s*(?:AED)?\s*[:=]?\s*([0-9,]+\.\d{2}|[0-9,]+)", extracted_text, re.I):
         fields["total_aed"] = float(total_match.group(1).replace(",", ""))
     if vat_match := re.search(r"VAT(?:\s*5%)?\s*(?:AED)?\s*[:=]?\s*([0-9,]+\.\d{2}|[0-9,]+)", extracted_text, re.I):
@@ -116,6 +122,25 @@ def _extract_ocr_text_and_fields(
     return extracted_text, fields, missing, confidence, ocr_lang, parsed_expiry
 
 
+@documents_router.get("/samples", summary="List curated synthetic UAE sample documents")
+async def get_document_samples(
+    _: TenantContext = Depends(require_permission("documents:read")),
+) -> list[dict[str, str]]:
+    return list_sample_documents()
+
+
+@documents_router.get("/samples/{filename}", summary="Download synthetic UAE sample document fixture")
+async def get_document_sample_file(
+    filename: str,
+    _: TenantContext = Depends(require_permission("documents:read")),
+) -> Response:
+    res = read_sample_document_bytes(filename)
+    if res is None:
+        raise AppError(code="SAMPLE_NOT_FOUND", message="Sample UAE document not found.", status_code=404)
+    content, media_type = res
+    return Response(content=content, media_type=media_type)
+
+
 @documents_router.get("", summary="List tenant-scoped documents and OCR metadata")
 async def list_documents(
     ctx: TenantContext = Depends(require_permission("documents:read")),
@@ -128,7 +153,30 @@ async def list_documents(
         allow_company_wide_null=True,
     )
 
-    rows = (await db.scalars(stmt.order_by(desc(DocumentRecord.created_at)))).all()
+    rows = (
+        await db.scalars(stmt.order_by(desc(DocumentRecord.created_at), desc(DocumentRecord.id)))
+    ).all()
+    branch_rows = (
+        await db.scalars(select(Branch).where(Branch.company_id == ctx.company.id))
+    ).all()
+    branch_map = {b.id: b for b in branch_rows}
+
+    doc_ids = [str(d.id) for d in rows]
+    uploader_by_doc_id: dict[str, str] = {}
+    if doc_ids:
+        upload_logs = (
+            await db.scalars(
+                select(AuditLog).where(
+                    AuditLog.company_id == ctx.company.id,
+                    AuditLog.action == "documents:uploaded_and_extracted",
+                    AuditLog.resource_id.in_(doc_ids),
+                )
+            )
+        ).all()
+        for lg in upload_logs:
+            if lg.resource_id and lg.actor_email:
+                uploader_by_doc_id[lg.resource_id] = lg.actor_email
+
     return [
         {
             "id": str(d.id),
@@ -136,6 +184,12 @@ async def list_documents(
             "doc_type": d.doc_type,
             "title": d.title,
             "file_name": d.file_name,
+            "mime_type": d.mime_type,
+            "file_size_bytes": d.file_size_bytes,
+            "branch_id": str(d.branch_id) if d.branch_id else None,
+            "branch_code": branch_map[d.branch_id].code if d.branch_id in branch_map else None,
+            "branch_name": branch_map[d.branch_id].name if d.branch_id in branch_map else None,
+            "uploaded_by": uploader_by_doc_id.get(str(d.id), "System Seed"),
             "version": d.version,
             "status": d.status,
             "ocr_language": d.ocr_language,
@@ -143,11 +197,16 @@ async def list_documents(
             "extracted_fields": d.extracted_fields,
             "missing_fields": d.missing_fields,
             "mismatches": d.mismatches,
+            "raw_ocr_text": d.raw_ocr_text,
             "expiry_date": d.expiry_date.isoformat() if d.expiry_date else None,
             "created_at": d.created_at.isoformat(),
         }
         for d in rows
     ]
+
+
+_ALLOWED_DOC_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".txt"}
+_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 @documents_router.post("/upload", status_code=status.HTTP_201_CREATED, summary="Upload and OCR-extract UAE document")
@@ -163,11 +222,31 @@ async def upload_document(
     settings = get_settings()
     resolved_branch_id = await resolve_target_branch_id(ctx, db, branch_id)
     safe_filename = Path(file.filename or "document.txt").name
+    suffix = Path(safe_filename).suffix.lower()
+    if suffix not in _ALLOWED_DOC_EXTS:
+        raise AppError(
+            code="UNSUPPORTED_FILE_TYPE",
+            message=f"Unsupported file extension '{suffix or 'none'}'. Allowed: PDF, PNG, JPG, JPEG, TXT.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
     raw_bytes = await file.read()
+    if len(raw_bytes) == 0 and not (ocr_text_hint and ocr_text_hint.strip()):
+        raise AppError(
+            code="EMPTY_DOCUMENT",
+            message="Uploaded file is empty and no OCR hint text was provided.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    if len(raw_bytes) > _MAX_UPLOAD_BYTES:
+        raise AppError(
+            code="FILE_TOO_LARGE",
+            message="Maximum allowed document size is 10 MB.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
 
     upload_dir = Path(settings.UPLOAD_DIR) / str(ctx.company.id)
     upload_dir.mkdir(parents=True, exist_ok=True)
-    storage_path = upload_dir / f"{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}_{safe_filename}"
+    storage_path = upload_dir / f"{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}_{uuid4().hex[:6]}_{safe_filename}"
     storage_path.write_bytes(raw_bytes)
 
     raw_text, fields, missing, conf, lang, exp_date = _extract_ocr_text_and_fields(
@@ -187,6 +266,8 @@ async def upload_document(
             mismatches.append(
                 f"Invoice total AED {fields['total_aed']:,.2f} mismatches {po.po_number} total AED {float(po.total_aed):,.2f}"
             )
+    if exp_date is not None and exp_date < date.today():
+        mismatches.append(f"Document expired on {exp_date.isoformat()}")
 
     prev_count = len(
         (
@@ -203,7 +284,7 @@ async def upload_document(
     doc = DocumentRecord(
         company_id=ctx.company.id,
         branch_id=resolved_branch_id,
-        doc_number=f"DOC-{ctx.company.code}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}",
+        doc_number=f"DOC-{ctx.company.code}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:4].upper()}",
         doc_type=doc_type,
         title=title,
         file_name=safe_filename,
@@ -249,15 +330,30 @@ async def upload_document(
         after_state={"doc_number": doc.doc_number, "status": status_val, "confidence": conf},
     )
     await db.commit()
+    await db.refresh(doc)
+    branch_obj = await db.scalar(select(Branch).where(Branch.id == resolved_branch_id))
     return {
         "id": str(doc.id),
         "doc_number": doc.doc_number,
+        "doc_type": doc.doc_type,
+        "title": doc.title,
+        "file_name": doc.file_name,
+        "mime_type": doc.mime_type,
+        "file_size_bytes": doc.file_size_bytes,
+        "branch_id": str(doc.branch_id) if doc.branch_id else None,
+        "branch_code": branch_obj.code if branch_obj else None,
+        "branch_name": branch_obj.name if branch_obj else None,
+        "uploaded_by": ctx.user.email,
+        "ocr_language": doc.ocr_language,
         "version": doc.version,
         "status": doc.status,
         "confidence_score": float(doc.confidence_score),
         "extracted_fields": doc.extracted_fields,
         "missing_fields": doc.missing_fields,
         "mismatches": doc.mismatches,
+        "raw_ocr_text": doc.raw_ocr_text,
+        "expiry_date": doc.expiry_date.isoformat() if doc.expiry_date else None,
+        "created_at": doc.created_at.isoformat(),
     }
 
 

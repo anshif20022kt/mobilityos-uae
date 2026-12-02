@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../app/AuthContext";
+import { GlobalSearchButton, NotificationBell, ReleaseVersionBadge } from "./ShellWidgets";
 
 interface NavItem {
   label: string;
@@ -166,12 +167,16 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
               </button>
               <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Release 1: Enterprise Foundation</span>
+                <ReleaseVersionBadge />
                 <span className="text-slate-700">|</span>
                 <span className="font-mono text-slate-300">
                   {activeCompany?.currency ?? "AED"} • VAT {activeCompany?.vat_rate ?? 5}%
                 </span>
               </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <GlobalSearchButton />
+              <NotificationBell />
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
