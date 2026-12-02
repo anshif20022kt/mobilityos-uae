@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -149,8 +149,9 @@ async def test_release_18_pdf_exports_and_branch_isolation(client: AsyncClient):
 async def test_release_18_audit_trail_filters_user_module_and_dates(client: AsyncClient):
     tariq = await login_and_get_headers(client, "tariq.almaktoum@alnoor.ae", "Group123!")
 
-    today_str = date.today().isoformat()
-    tomorrow_str = (date.today() + timedelta(days=1)).isoformat()
+    utc_today = datetime.now(UTC).date()
+    today_str = utc_today.isoformat()
+    tomorrow_str = (utc_today + timedelta(days=1)).isoformat()
 
     filtered = await client.get(
         f"/api/v1/audit-logs?actor_email=tariq.almaktoum&module=auth&status=success&date_from={today_str}&date_to={today_str}",

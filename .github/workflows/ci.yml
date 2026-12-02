@@ -2,9 +2,7 @@ name: MOBILITYOS UAE CI
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
 
 jobs:
   backend-quality-and-tests:

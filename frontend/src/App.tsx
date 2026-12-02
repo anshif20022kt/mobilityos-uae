@@ -1,27 +1,65 @@
+import { Suspense, lazy } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./app/AuthContext";
-import { LanguageProvider } from "./app/LanguageContext";
+import { LanguageProvider, useLanguage } from "./app/LanguageContext";
 import { BackendWakeupGate } from "./components/BackendWakeupGate";
 import { ToastProvider } from "./components/ToastContext";
 import { EnterpriseShell } from "./components/EnterpriseShell";
-import { AiAgentsPage } from "./features/ai_agents/AiAgentsPage";
-import { AnalyticsWorkspacePage } from "./features/analytics/pages/AnalyticsWorkspacePage";
-import { AuditTrailPage } from "./features/audit/AuditTrailPage";
-import { LoginPage } from "./features/auth/LoginPage";
-import { AutomationPage } from "./features/automation/AutomationPage";
-import { CrmPage } from "./features/crm/CrmPage";
-import { CommandCentrePage } from "./features/dashboard/CommandCentrePage";
-import { DocumentsPage } from "./features/documents/DocumentsPage";
-import { FinancePage } from "./features/finance/FinancePage";
-import { FleetPage } from "./features/fleet/FleetPage";
-import { HrCompliancePage } from "./features/hr/HrCompliancePage";
-import { IdentityPage } from "./features/identity/IdentityPage";
-import { OrganizationPage } from "./features/organization/OrganizationPage";
-import { ProcurementPage } from "./features/procurement/ProcurementPage";
-import { RentalsPage } from "./features/rentals/RentalsPage";
-import { PlannedModulePage } from "./features/roadmap/PlannedModulePage";
-import { WorkshopPage } from "./features/workshop/WorkshopPage";
+
+const AiAgentsPage = lazy(() =>
+  import("./features/ai_agents/AiAgentsPage").then((m) => ({ default: m.AiAgentsPage })),
+);
+const AnalyticsWorkspacePage = lazy(() =>
+  import("./features/analytics/pages/AnalyticsWorkspacePage").then((m) => ({
+    default: m.AnalyticsWorkspacePage,
+  })),
+);
+const AuditTrailPage = lazy(() =>
+  import("./features/audit/AuditTrailPage").then((m) => ({ default: m.AuditTrailPage })),
+);
+const LoginPage = lazy(() =>
+  import("./features/auth/LoginPage").then((m) => ({ default: m.LoginPage })),
+);
+const AutomationPage = lazy(() =>
+  import("./features/automation/AutomationPage").then((m) => ({ default: m.AutomationPage })),
+);
+const CrmPage = lazy(() =>
+  import("./features/crm/CrmPage").then((m) => ({ default: m.CrmPage })),
+);
+const CommandCentrePage = lazy(() =>
+  import("./features/dashboard/CommandCentrePage").then((m) => ({ default: m.CommandCentrePage })),
+);
+const DocumentsPage = lazy(() =>
+  import("./features/documents/DocumentsPage").then((m) => ({ default: m.DocumentsPage })),
+);
+const FinancePage = lazy(() =>
+  import("./features/finance/FinancePage").then((m) => ({ default: m.FinancePage })),
+);
+const FleetPage = lazy(() =>
+  import("./features/fleet/FleetPage").then((m) => ({ default: m.FleetPage })),
+);
+const HrCompliancePage = lazy(() =>
+  import("./features/hr/HrCompliancePage").then((m) => ({ default: m.HrCompliancePage })),
+);
+const IdentityPage = lazy(() =>
+  import("./features/identity/IdentityPage").then((m) => ({ default: m.IdentityPage })),
+);
+const OrganizationPage = lazy(() =>
+  import("./features/organization/OrganizationPage").then((m) => ({ default: m.OrganizationPage })),
+);
+const ProcurementPage = lazy(() =>
+  import("./features/procurement/ProcurementPage").then((m) => ({ default: m.ProcurementPage })),
+);
+const RentalsPage = lazy(() =>
+  import("./features/rentals/RentalsPage").then((m) => ({ default: m.RentalsPage })),
+);
+const PlannedModulePage = lazy(() =>
+  import("./features/roadmap/PlannedModulePage").then((m) => ({ default: m.PlannedModulePage })),
+);
+const WorkshopPage = lazy(() =>
+  import("./features/workshop/WorkshopPage").then((m) => ({ default: m.WorkshopPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,42 +70,58 @@ const queryClient = new QueryClient({
   },
 });
 
+function RouteLoadingFallback() {
+  const { t } = useLanguage();
+  return (
+    <div className="min-h-[40vh] flex items-center justify-center text-xs font-mono text-slate-400">
+      {t("shell.initializing")}
+    </div>
+  );
+}
+
 function ProtectedRoutes() {
   const { user, isLoading } = useAuth();
+  const { t } = useLanguage();
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-navy-950 flex items-center justify-center text-xs font-mono text-slate-400">
-        Initializing MOBILITYOS UAE Tenant Context...
+        {t("shell.initializing")}
       </div>
     );
   }
 
   if (!user) {
-    return <LoginPage />;
+    return (
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <LoginPage />
+      </Suspense>
+    );
   }
 
   return (
     <EnterpriseShell>
-      <Routes>
-        <Route path="/" element={<CommandCentrePage />} />
-        <Route path="/analytics" element={<AnalyticsWorkspacePage />} />
-        <Route path="/organization" element={<OrganizationPage />} />
-        <Route path="/crm" element={<CrmPage />} />
-        <Route path="/fleet" element={<FleetPage />} />
-        <Route path="/rentals" element={<RentalsPage />} />
-        <Route path="/finance" element={<FinancePage />} />
-        <Route path="/workshop" element={<WorkshopPage />} />
-        <Route path="/procurement" element={<ProcurementPage />} />
-        <Route path="/hr" element={<HrCompliancePage />} />
-        <Route path="/identity" element={<IdentityPage />} />
-        <Route path="/documents" element={<DocumentsPage />} />
-        <Route path="/automation" element={<AutomationPage />} />
-        <Route path="/ai-agents" element={<AiAgentsPage />} />
-        <Route path="/audit" element={<AuditTrailPage />} />
-        <Route path="/module/:moduleId" element={<PlannedModulePage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
+          <Route path="/" element={<CommandCentrePage />} />
+          <Route path="/analytics" element={<AnalyticsWorkspacePage />} />
+          <Route path="/organization" element={<OrganizationPage />} />
+          <Route path="/crm" element={<CrmPage />} />
+          <Route path="/fleet" element={<FleetPage />} />
+          <Route path="/rentals" element={<RentalsPage />} />
+          <Route path="/finance" element={<FinancePage />} />
+          <Route path="/workshop" element={<WorkshopPage />} />
+          <Route path="/procurement" element={<ProcurementPage />} />
+          <Route path="/hr" element={<HrCompliancePage />} />
+          <Route path="/identity" element={<IdentityPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/automation" element={<AutomationPage />} />
+          <Route path="/ai-agents" element={<AiAgentsPage />} />
+          <Route path="/audit" element={<AuditTrailPage />} />
+          <Route path="/module/:moduleId" element={<PlannedModulePage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </EnterpriseShell>
   );
 }

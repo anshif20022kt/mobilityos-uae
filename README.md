@@ -1,6 +1,8 @@
 # MOBILITYOS UAE — Enterprise Automotive ERP, CRM & AI Operations Platform
 
-**MOBILITYOS UAE** (Release **1.8.0**) is a multi-company, branch-isolated enterprise operating platform built for **Al Noor Mobility Group** across **Dubai, Abu Dhabi, Sharjah, Ajman, and Al Ain**. It integrates fleet operations, car rentals, UAE 5% VAT accounting, workshop servicing, procurement, MoHRE/WPS payroll compliance, bilingual OCR ingestion (`ara+eng`), and RBAC-governed AI intelligence into one cohesive FastAPI + React + PostgreSQL platform.
+[![MOBILITYOS UAE CI](https://github.com/anshif20022kt/mobilityos-uae/actions/workflows/ci.yml/badge.svg)](https://github.com/anshif20022kt/mobilityos-uae/actions/workflows/ci.yml)
+
+**MOBILITYOS UAE** (Release **1.9.0**) is a multi-company, branch-isolated enterprise operating platform built for **Al Noor Mobility Group** across **Dubai, Abu Dhabi, Sharjah, Ajman, and Al Ain**. It integrates fleet operations, car rentals, UAE 5% VAT accounting, workshop servicing, procurement, MoHRE/WPS payroll compliance, bilingual OCR ingestion (`ara+eng`), and RBAC-governed AI intelligence into one cohesive FastAPI + React + PostgreSQL platform.
 
 ---
 
@@ -24,7 +26,7 @@ flowchart TD
 
 ---
 
-## Key Capabilities (Releases 1.0 – 1.8)
+## Key Capabilities (Releases 1.0 – 1.9)
 
 - **Multi-Company & Emirate Branch Isolation**: Supports **ANPM** (`Al Noor Premium Motors`), **ANFL** (`Al Noor Fleet Leasing`), and **ANAT** (`Al Noor Automotive Trading`) across 7 UAE branches (`DXB-HQ`, `AUH-01`, `DXB-AQZ`, `AUH-MSF`, `AAN-01`, `SHJ-IND`, `AJM-01`) with strict `X-Company-Id` / `X-Branch-Id` scoping and foreign-key boundary verification.
 - **Enterprise Auth, Security & Governance**: Argon2 password hashing, JWT access/refresh token rotation, optional TOTP MFA, active session revocation, environment-gated rate limiting (`X-Test-RateLimit` restricted to `development` and `test`), and filterable Security & Audit trail (`status`, `user`, `module`, `date_from`/`date_to`) with JSON state inspection drawer.
@@ -35,7 +37,7 @@ flowchart TD
   - **HR & UAE Labour Compliance**: Emirates ID (`784-YYYY-NNNNNNN-C`) validation, Emiratisation metrics, UAE Labour Law EOSB gratuity estimator, duplicate-guarded WPS payroll preparation, and branch-confidential WPS SIF/PDF exports.
 - **Bilingual Document OCR (`ara+eng`)**: Image and scanned/digital PDF ingestion powered by **Tesseract OCR (`ara+eng`)**, `poppler-utils` (`pdftoppm`), and `pypdf` with automatic fallback to pasted hint text, curated 20-file UAE sample loader (`sample_data/uae_documents/`), mismatch/expiry detection, newest-first searchable table, and extracted-fields drawer.
 - **AI Agents & Predictive ML**: Controlled LangGraph tool-calling agents (with human approval queuing for mutations), pgvector knowledge retrieval, structured domain briefing cards, and offline-trained scikit-learn RandomForest/KMeans risk models (`data/training/`, `backend/ml/`).
-- **UX & Localization**: English / Arabic language toggle with full RTL layout across main navigation, Executive Command Centre, Document OCR, and Fleet pages; `Ctrl+K` global search; live compliance notifications bell; CSV export across data tables; PDF exports for invoices, rental contracts, and WPS payroll runs.
+- **UX, Performance & Localization**: Full English / Arabic language toggle (`localStorage`-persisted) with RTL layout across all operational modules (Command Centre, Documents OCR, Fleet, CRM, Rentals, Finance, HR/WPS, Workshop, Procurement, AI Agents, Automation, Organization, Security & Audit), RTL-safe Recharts rendering (`dir="ltr"` SVG isolation with RTL-aware tooltips), `React.lazy` route code-splitting per page, `Ctrl+K` global search, live compliance notifications bell, CSV exports across every data table, and PDF exports for invoices, rental contracts, and WPS payroll runs.
 
 ---
 
@@ -83,11 +85,11 @@ npm --prefix frontend test
 
 ---
 
-## Automated Verification Results (Release 1.8)
+## Automated Verification Results (Release 1.9)
 
 - **Backend Lint (`ruff`)**: `All checks passed!`
-- **Backend Pytest Suite**: `27 passed` across `test_auth_tenancy.py`, `test_security_audit_r161.py`, `test_release_16.py`, `test_release_17.py`, `test_release_18.py`, and module suites (auth, RBAC, multi-tenant/branch isolation, Tesseract OCR & fallback, PDF exports, rate-limit `APP_ENV` gating, audit filters, idempotent UAE seeding).
-- **Frontend Production Build & Vitest**: `vite build` clean; `5 test files, 10 tests passed` (Quick Demo Login `APP_ENV` gating, English/Arabic RTL shell & dashboard toggle, Documents OCR table & drawer, Toast & Global Search `Ctrl+K`, Security & Audit filters & detail panel).
+- **Backend Pytest Suite**: `33 passed` across `test_auth_tenancy.py`, `test_security_audit_r161.py`, `test_release_16.py`, `test_release_17.py`, `test_release_18.py`, `test_release_19.py`, `test_free_deploy.py`, and module suites (auth, RBAC, multi-tenant/branch isolation, Tesseract OCR & fallback, PDF exports, rate-limit `APP_ENV` gating, branch-scoped audit filters, idempotent UAE seeding).
+- **Frontend Production Build & Vitest**: `vite build` clean with per-route `React.lazy` chunks; `8 test files, 17 tests passed` (Quick Demo Login `APP_ENV` gating, English/Arabic RTL & LTR `<bdi>` persistence across all modules, RTL-safe Recharts, lazy routing, Documents OCR table & drawer, Toast & Global Search `Ctrl+K`, Security & Audit filters & detail panel).
 - **Live Security Audit Matrix**: `227/227` probes passed (`152/152` RBAC, `26/26` company isolation, `36/36` branch isolation, `13/13` token/header hardening).
 
 ---

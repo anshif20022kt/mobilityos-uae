@@ -12,14 +12,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { RtlChartBox, useChartTooltipStyle } from "../../../components/RtlChartBox";
 import type { BusinessPerformanceResponse } from "../types/analytics";
-
-const TOOLTIP_STYLE = {
-  backgroundColor: "#060A13",
-  borderColor: "#334155",
-  borderRadius: "8px",
-  fontSize: "12px",
-};
 
 export function BusinessCharts({
   data,
@@ -28,6 +22,7 @@ export function BusinessCharts({
   data: BusinessPerformanceResponse;
   onSelectBranch?: (branchId: string) => void;
 }) {
+  const tooltipStyle = useChartTooltipStyle();
   return (
     <div className="space-y-6 bi-enter">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -37,7 +32,7 @@ export function BusinessCharts({
           <p className="text-xs text-slate-400 mb-4">
             Monthly operating revenue, cost base, and net margin across authorized scope
           </p>
-          <div className="h-72 w-full">
+          <RtlChartBox className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data.monthly_trends} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                 <defs>
@@ -53,13 +48,13 @@ export function BusinessCharts({
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="period" stroke="#94A3B8" fontSize={11} />
                 <YAxis stroke="#94A3B8" fontSize={11} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
                 <Area type="monotone" dataKey="revenue_aed" name="Revenue (AED)" stroke="#D4A338" strokeWidth={2} fill="url(#revGrad)" />
                 <Area type="monotone" dataKey="expense_aed" name="Expenses (AED)" stroke="#38BDF8" strokeWidth={2} fill="url(#expGrad)" />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         {/* Quarterly KPI & Growth Trend */}
@@ -68,20 +63,20 @@ export function BusinessCharts({
           <p className="text-xs text-slate-400 mb-4">
             Period growth (%) paired with real PostgreSQL audited activity count
           </p>
-          <div className="h-72 w-full">
+          <RtlChartBox className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.monthly_trends} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="period" stroke="#94A3B8" fontSize={11} />
                 <YAxis yAxisId="left" stroke="#94A3B8" fontSize={11} unit="%" />
                 <YAxis yAxisId="right" orientation="right" stroke="#10B981" fontSize={11} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
                 <Line yAxisId="left" type="monotone" dataKey="growth_pct" name="MoM Growth (%)" stroke="#D4A338" strokeWidth={2.5} dot={{ r: 3 }} />
                 <Line yAxisId="right" type="monotone" dataKey="audit_events_live" name="Live Audit Events" stroke="#10B981" strokeWidth={2} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
       </div>
 
@@ -92,19 +87,19 @@ export function BusinessCharts({
           <p className="text-xs text-slate-400 mb-4">
             Scoped strictly to companies granted to your identity
           </p>
-          <div className="h-64 w-full">
+          <RtlChartBox className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.company_comparison}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="company_code" stroke="#94A3B8" fontSize={11} />
                 <YAxis stroke="#94A3B8" fontSize={11} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
                 <Bar dataKey="revenue_aed" name="Monthly Rev (AED)" fill="#D4A338" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="expense_aed" name="Monthly Exp (AED)" fill="#38BDF8" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         {/* Branch Drill-down Table */}
@@ -116,7 +111,7 @@ export function BusinessCharts({
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-start text-xs">
               <thead className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="py-2 px-2">Branch</th>

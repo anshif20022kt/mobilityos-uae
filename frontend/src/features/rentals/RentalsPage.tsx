@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, FileDown, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -27,6 +28,7 @@ interface RentalContract {
 
 export function RentalsPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const tenant = { accessToken, companyId, branchId };
   const [showCreate, setShowCreate] = useState(false);
@@ -89,7 +91,7 @@ export function RentalsPage() {
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
       setShowCreate(false);
       setErr(null);
-      showToast({ variant: "success", title: "Rental contract issued", message: "Vehicle handed over & contract billed." });
+      showToast({ variant: "success", title: t("rentals.toast.issued"), message: t("rentals.toast.issuedMsg") });
     },
     onError: (e) => {
       const msg = e instanceof ApiError ? e.message : "Failed to create rental contract";
@@ -110,17 +112,17 @@ export function RentalsPage() {
       await qc.invalidateQueries({ queryKey: ["rentals-summary"] });
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
       await qc.invalidateQueries({ queryKey: ["finance-invoices"] });
-      showToast({ variant: "success", title: "Vehicle returned & billed", message: "Fleet status updated & invoice generated." });
+      showToast({ variant: "success", title: t("rentals.toast.returned"), message: t("rentals.toast.returnedMsg") });
     },
   });
 
   return (
-    <div className="space-y-6">
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white">Rentals & Contract Management</h1>
+          <h1 className="text-xl font-bold text-white">{t("rentals.title")}</h1>
           <p className="text-xs text-slate-400">
-            Reservations, UAE driver verification, AED + 5% VAT billing, handover/return & overdue alerts.
+            {t("rentals.subtitle")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -142,7 +144,7 @@ export function RentalsPage() {
               }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
             >
-              <Plus className="h-3.5 w-3.5" /> New Rental Agreement
+              <Plus className="h-3.5 w-3.5" /> {t("rentals.newBtn")}
             </button>
           )}
         </div>
@@ -150,14 +152,16 @@ export function RentalsPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {[
-          { label: "Active Contracts", val: `${summary?.active_contracts ?? 0}` },
-          { label: "Overdue Returns", val: `${summary?.overdue_contracts ?? 0}` },
-          { label: "Contracted Revenue", val: `AED ${(summary?.contracted_revenue_aed ?? 0).toLocaleString("en-AE")}` },
-          { label: "Deposits Held", val: `AED ${(summary?.deposits_held_aed ?? 0).toLocaleString("en-AE")}` },
+          { label: t("rentals.kpi.active"), val: `${summary?.active_contracts ?? 0}` },
+          { label: t("rentals.kpi.overdue"), val: `${summary?.overdue_contracts ?? 0}` },
+          { label: t("rentals.kpi.revenue"), val: `AED ${(summary?.contracted_revenue_aed ?? 0).toLocaleString("en-AE")}` },
+          { label: t("rentals.kpi.deposits"), val: `AED ${(summary?.deposits_held_aed ?? 0).toLocaleString("en-AE")}` },
         ].map((k) => (
           <div key={k.label} className="rounded-xl border border-slate-800 bg-navy-900/90 p-4">
             <div className="text-xs text-slate-400">{k.label}</div>
-            <div className="mt-2 text-lg font-bold text-white font-mono">{k.val}</div>
+            <div className="mt-2 text-lg font-bold text-white font-mono">
+              <bdi dir="ltr">{k.val}</bdi>
+            </div>
           </div>
         ))}
       </div>
@@ -165,14 +169,14 @@ export function RentalsPage() {
       {(summary?.overdue_contracts ?? 0) > 0 && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs text-rose-200 flex items-center gap-2">
           <AlertCircle className="h-4 w-4 text-rose-400" />
-          <span>{summary?.overdue_contracts} rental contract(s) past end date — follow up or extend immediately.</span>
+          <span>{t("rentals.overdueBanner", { count: summary?.overdue_contracts ?? 0 })}</span>
         </div>
       )}
 
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <FileSpreadsheet className="h-4 w-4 text-gold-400" /> Rental Agreements ({contracts.length})
+            <FileSpreadsheet className="h-4 w-4 text-gold-400" /> {t("rentals.tableTitle")} <bdi dir="ltr">({contracts.length})</bdi>
           </div>
           <ExportCsvButton
             disabled={contracts.length === 0}
@@ -196,31 +200,43 @@ export function RentalsPage() {
           />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-start text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
               <tr>
-                <th className="py-2 px-3">Contract #</th>
-                <th className="py-2 px-3">Driver</th>
-                <th className="py-2 px-3">Period</th>
-                <th className="py-2 px-3">Subtotal</th>
-                <th className="py-2 px-3">VAT (5%)</th>
-                <th className="py-2 px-3">Total (AED)</th>
-                <th className="py-2 px-3">Status</th>
-                <th className="py-2 px-3">Action</th>
+                <th className="py-2 px-3">{t("rentals.col.contract")}</th>
+                <th className="py-2 px-3">{t("rentals.col.driver")}</th>
+                <th className="py-2 px-3">{t("rentals.col.period")}</th>
+                <th className="py-2 px-3">{t("rentals.col.subtotal")}</th>
+                <th className="py-2 px-3">{t("rentals.col.vat")}</th>
+                <th className="py-2 px-3">{t("rentals.col.total")}</th>
+                <th className="py-2 px-3">{t("rentals.col.status")}</th>
+                <th className="py-2 px-3">{t("rentals.col.action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
               {contracts.map((c) => (
                 <tr key={c.id} className="hover:bg-navy-850/60">
-                  <td className="py-2.5 px-3 font-mono font-semibold text-gold-400">{c.contract_number}</td>
+                  <td className="py-2.5 px-3 font-mono font-semibold text-gold-400">
+                    <bdi dir="ltr">{c.contract_number}</bdi>
+                  </td>
                   <td className="py-2.5 px-3 text-slate-200">
                     <div>{c.driver_name}</div>
-                    <div className="text-[10px] font-mono text-slate-400">{c.driver_license_no}</div>
+                    <div className="text-[10px] font-mono text-slate-400">
+                      <bdi dir="ltr">{c.driver_license_no}</bdi>
+                    </div>
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300">{c.start_date} → {c.end_date}</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-300">AED {Number(c.subtotal_aed).toLocaleString("en-AE")}</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-400">AED {Number(c.vat_amount_aed).toLocaleString("en-AE")}</td>
-                  <td className="py-2.5 px-3 font-mono text-white font-semibold">AED {Number(c.total_aed).toLocaleString("en-AE")}</td>
+                  <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300">
+                    <bdi dir="ltr">{c.start_date} → {c.end_date}</bdi>
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-slate-300">
+                    <bdi dir="ltr">AED {Number(c.subtotal_aed).toLocaleString("en-AE")}</bdi>
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-slate-400">
+                    <bdi dir="ltr">AED {Number(c.vat_amount_aed).toLocaleString("en-AE")}</bdi>
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-white font-semibold">
+                    <bdi dir="ltr">AED {Number(c.total_aed).toLocaleString("en-AE")}</bdi>
+                  </td>
                   <td className="py-2.5 px-3">
                     <StatusBadge status={c.status} />
                   </td>
@@ -245,14 +261,14 @@ export function RentalsPage() {
                       }
                       className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[10px] text-gold-300 hover:bg-navy-800"
                     >
-                      <FileDown className="h-3 w-3" /> PDF
+                      <FileDown className="h-3 w-3" /> {t("rentals.pdfBtn")}
                     </button>
                     {hasPermission("rentals:write") && c.status !== "completed" && (
                       <button
                         onClick={() => returnVehicle.mutate(c.id)}
                         className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-1 text-[10px] text-emerald-300 hover:bg-emerald-500/30"
                       >
-                        <RotateCcw className="h-3 w-3" /> Return & Bill
+                        <RotateCcw className="h-3 w-3" /> {t("rentals.returnBtn")}
                       </button>
                     )}
                   </td>
@@ -267,7 +283,7 @@ export function RentalsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-navy-900 p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-white">New Rental Contract</h3>
+              <h3 className="text-sm font-semibold text-white">{t("rentals.modal.title")}</h3>
               <button onClick={() => setShowCreate(false)}><X className="h-4 w-4 text-slate-400" /></button>
             </div>
             {err && <div className="mb-3 rounded bg-rose-500/10 p-2 text-xs text-rose-300">{err}</div>}
@@ -276,20 +292,20 @@ export function RentalsPage() {
                 {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
               <select required value={form.vehicle_id} onChange={(e) => setForm({ ...form, vehicle_id: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white">
-                {availVehicles.length === 0 ? <option value="">No available vehicles</option> : availVehicles.map((v) => (
+                {availVehicles.length === 0 ? <option value="">{t("rentals.modal.noVehicles")}</option> : availVehicles.map((v) => (
                   <option key={v.id} value={v.id}>{v.plate_number} — {v.make} {v.model} (AED {v.daily_rate_aed}/day)</option>
                 ))}
               </select>
               <div className="grid grid-cols-2 gap-2">
                 <input required placeholder="Driver Name" value={form.driver_name} onChange={(e) => setForm({ ...form, driver_name: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
-                <input required placeholder="UAE Licence #" value={form.driver_license_no} onChange={(e) => setForm({ ...form, driver_license_no: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input required dir="ltr" placeholder="UAE Licence #" value={form.driver_license_no} onChange={(e) => setForm({ ...form, driver_license_no: e.target.value })} className="text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <input type="date" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
-                <input type="date" required value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input type="date" dir="ltr" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input type="date" dir="ltr" required value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               </div>
               <button type="submit" disabled={createContract.isPending || availVehicles.length === 0} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950 disabled:opacity-50">
-                Issue Contract & Handover Vehicle
+                {t("rentals.modal.submit")}
               </button>
             </form>
           </div>

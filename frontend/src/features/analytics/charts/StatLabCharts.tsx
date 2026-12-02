@@ -12,14 +12,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { RtlChartBox, useChartTooltipStyle } from "../../../components/RtlChartBox";
 import type { StatLabResponse } from "../types/analytics";
-
-const TOOLTIP_STYLE = {
-  backgroundColor: "#060A13",
-  borderColor: "#334155",
-  borderRadius: "8px",
-  fontSize: "12px",
-};
 
 function heatColor(r: number): string {
   if (r >= 0.7) return "rgba(16, 185, 129, 0.45)";
@@ -30,6 +24,7 @@ function heatColor(r: number): string {
 }
 
 export function StatLabCharts({ data }: { data: StatLabResponse }) {
+  const tooltipStyle = useChartTooltipStyle();
   return (
     <div className="space-y-6 bi-enter">
       {/* Descriptive Statistics Table */}
@@ -130,19 +125,19 @@ export function StatLabCharts({ data }: { data: StatLabResponse }) {
               </span>
             </div>
             <p className="text-[11px] text-slate-300 mt-1 mb-3">{data.regression.interpretation}</p>
-            <div className="h-60 w-full">
+            <RtlChartBox className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 10, right: 12, bottom: 8, left: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" />
                   <XAxis type="number" dataKey="x" name={data.regression.x_variable} stroke="#94A3B8" fontSize={11} />
                   <YAxis type="number" dataKey="y" name={data.regression.y_variable} stroke="#94A3B8" fontSize={11} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ strokeDasharray: "3 3" }} />
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ strokeDasharray: "3 3" }} />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
                   <Scatter name="Observed Points" data={data.regression.points} fill="#38BDF8" />
                   <Scatter name="OLS Fitted Line" data={data.regression.points.map((p) => ({ x: p.x, y: p.fitted }))} fill="#D4A338" line />
                 </ScatterChart>
               </ResponsiveContainer>
-            </div>
+            </RtlChartBox>
           </div>
         )}
       </div>
@@ -152,39 +147,39 @@ export function StatLabCharts({ data }: { data: StatLabResponse }) {
         <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
           <h3 className="text-sm font-semibold text-white">Moving Averages (SMA & EMA)</h3>
           <p className="text-[11px] text-slate-400 mb-3">{data.method_explanations.moving_averages}</p>
-          <div className="h-60 w-full">
+          <RtlChartBox className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.moving_averages}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="period" stroke="#94A3B8" fontSize={11} />
                 <YAxis stroke="#94A3B8" fontSize={11} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
                 <Line type="monotone" dataKey="actual" name="Observed" stroke="#64748B" strokeWidth={1.8} />
                 <Line type="monotone" dataKey="sma" name="SMA" stroke="#38BDF8" strokeWidth={2.2} />
                 <Line type="monotone" dataKey="ema" name="EMA" stroke="#D4A338" strokeWidth={2.2} />
               </LineChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
           <h3 className="text-sm font-semibold text-white">Time-Series Decomposition</h3>
           <p className="text-[11px] text-slate-400 mb-3">{data.method_explanations.decomposition}</p>
-          <div className="h-60 w-full">
+          <RtlChartBox className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.time_series_decomposition}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="period" stroke="#94A3B8" fontSize={11} />
                 <YAxis stroke="#94A3B8" fontSize={11} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
                 <Line type="monotone" dataKey="trend" name="Trend" stroke="#10B981" strokeWidth={2.2} />
                 <Line type="monotone" dataKey="seasonal" name="Seasonal" stroke="#A855F7" strokeWidth={1.8} />
                 <Line type="monotone" dataKey="residual" name="Residual" stroke="#F43F5E" strokeWidth={1.5} />
               </LineChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
       </div>
 
@@ -193,20 +188,20 @@ export function StatLabCharts({ data }: { data: StatLabResponse }) {
         <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
           <h3 className="text-sm font-semibold text-white">Pareto (80/20) Concentration Analysis</h3>
           <p className="text-[11px] text-slate-400 mb-3">{data.method_explanations.pareto}</p>
-          <div className="h-60 w-full">
+          <RtlChartBox className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={data.pareto}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} />
                 <YAxis yAxisId="left" stroke="#94A3B8" fontSize={11} />
                 <YAxis yAxisId="right" orientation="right" stroke="#D4A338" fontSize={11} domain={[0, 100]} unit="%" />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
                 <Bar yAxisId="left" dataKey="value" name="Contribution" fill="#38BDF8" radius={[4, 4, 0, 0]} />
                 <Line yAxisId="right" type="monotone" dataKey="cumulative_pct" name="Cumulative %" stroke="#D4A338" strokeWidth={2.5} />
               </ComposedChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">

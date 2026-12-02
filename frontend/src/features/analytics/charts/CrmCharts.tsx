@@ -13,17 +13,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { RtlChartBox, useChartTooltipStyle } from "../../../components/RtlChartBox";
 import type { CrmAnalyticsResponse } from "../types/analytics";
 
 const COLORS = ["#D4A338", "#38BDF8", "#10B981", "#8B5CF6"];
-const TOOLTIP_STYLE = {
-  backgroundColor: "#060A13",
-  borderColor: "#334155",
-  borderRadius: "8px",
-  fontSize: "12px",
-};
 
 export function CrmCharts({ data }: { data: CrmAnalyticsResponse }) {
+  const tooltipStyle = useChartTooltipStyle();
   return (
     <div className="space-y-6 bi-enter">
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -31,24 +27,24 @@ export function CrmCharts({ data }: { data: CrmAnalyticsResponse }) {
         <div className="lg:col-span-3 rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
           <h3 className="text-sm font-semibold text-white">Sales Pipeline Performance & Conversion</h3>
           <p className="text-xs text-slate-400 mb-4">Deal progression from inbound tender to signed lease contract</p>
-          <div className="h-72 w-full">
+          <RtlChartBox className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.pipeline_funnel} layout="vertical" margin={{ left: 30, right: 16 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" horizontal={false} />
                 <XAxis type="number" stroke="#94A3B8" fontSize={11} />
                 <YAxis type="category" dataKey="stage" width={150} stroke="#CBD5E1" fontSize={11} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Bar dataKey="deals_count" name="Deals" fill="#D4A338" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         {/* Customer Segmentation Donut */}
         <div className="lg:col-span-2 rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
           <h3 className="text-sm font-semibold text-white">Customer Revenue Segmentation</h3>
           <p className="text-xs text-slate-400 mb-4">Share of revenue across UAE client tiers (%)</p>
-          <div className="h-72 w-full">
+          <RtlChartBox className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -65,11 +61,11 @@ export function CrmCharts({ data }: { data: CrmAnalyticsResponse }) {
                     <Cell key={entry.segment} fill={COLORS[idx % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
               </PieChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
       </div>
 
@@ -78,19 +74,19 @@ export function CrmCharts({ data }: { data: CrmAnalyticsResponse }) {
         <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
           <h3 className="text-sm font-semibold text-white">Customer Acquisition & Churn Velocity</h3>
           <p className="text-xs text-slate-400 mb-4">Monthly corporate vs individual onboarding</p>
-          <div className="h-64 w-full">
+          <RtlChartBox className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data.acquisition_trends}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="period" stroke="#94A3B8" fontSize={11} />
                 <YAxis stroke="#94A3B8" fontSize={11} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
                 <Area type="monotone" dataKey="new_corporate" name="Corporate Accounts" stroke="#38BDF8" fill="#38BDF8" fillOpacity={0.2} />
                 <Area type="monotone" dataKey="new_individual" name="Individual VIP" stroke="#10B981" fill="#10B981" fillOpacity={0.18} />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         {/* Cohort Retention Matrix */}
@@ -139,7 +135,7 @@ export function CrmCharts({ data }: { data: CrmAnalyticsResponse }) {
       <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
         <h3 className="text-sm font-semibold text-white mb-3">Key UAE Corporate Fleet Accounts</h3>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-start text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="py-2 px-3">Account Name</th>

@@ -10,16 +10,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { RtlChartBox, useChartTooltipStyle } from "../../../components/RtlChartBox";
 import type { FinancialAnalyticsResponse } from "../types/analytics";
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#060A13",
-  borderColor: "#334155",
-  borderRadius: "8px",
-  fontSize: "12px",
-};
-
 export function FinanceCharts({ data }: { data: FinancialAnalyticsResponse }) {
+  const tooltipStyle = useChartTooltipStyle();
   return (
     <div className="space-y-6 bi-enter">
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -29,37 +24,37 @@ export function FinanceCharts({ data }: { data: FinancialAnalyticsResponse }) {
           <p className="text-xs text-slate-400 mb-4">
             Projected cash collection efficiency and operating expense comparison
           </p>
-          <div className="h-72 w-full">
+          <RtlChartBox className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={data.monthly_financials}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="period" stroke="#94A3B8" fontSize={11} />
                 <YAxis stroke="#94A3B8" fontSize={11} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
                 <Bar dataKey="recognized_revenue_aed" name="Revenue (AED)" fill="#D4A338" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="operating_expense_aed" name="Expense (AED)" fill="#38BDF8" radius={[4, 4, 0, 0]} />
                 <Line type="monotone" dataKey="collected_cash_aed" name="Collected Cash (AED)" stroke="#10B981" strokeWidth={2.5} />
               </ComposedChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         {/* Receivables Aging + UAE VAT Summary */}
         <div className="lg:col-span-2 space-y-6">
           <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
             <h3 className="text-sm font-semibold text-white mb-3">Receivables Aging Buckets (AED)</h3>
-            <div className="h-44 w-full">
+            <RtlChartBox className="h-44 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.receivables_aging} layout="vertical" margin={{ left: 20 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" horizontal={false} />
                   <XAxis type="number" stroke="#94A3B8" fontSize={10} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
                   <YAxis type="category" dataKey="bucket" width={115} stroke="#CBD5E1" fontSize={10} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Tooltip contentStyle={tooltipStyle} />
                   <Bar dataKey="amount_aed" name="AR (AED)" fill="#F59E0B" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </RtlChartBox>
           </div>
 
           <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
@@ -67,24 +62,24 @@ export function FinanceCharts({ data }: { data: FinancialAnalyticsResponse }) {
             <div className="mt-3 space-y-2 text-xs">
               <div className="flex justify-between text-slate-400">
                 <span>Active TRN</span>
-                <span className="font-mono text-slate-200">{data.vat_summary.trn}</span>
+                <span className="font-mono text-slate-200"><bdi dir="ltr">{data.vat_summary.trn}</bdi></span>
               </div>
               <div className="flex justify-between text-slate-400">
-                <span>Output VAT ({data.vat_summary.vat_rate_pct}%)</span>
+                <span>Output VAT (<bdi dir="ltr">{data.vat_summary.vat_rate_pct}%</bdi>)</span>
                 <span className="font-mono text-slate-200">
-                  AED {data.vat_summary.total_output_vat_aed.toLocaleString("en-AE")}
+                  <bdi dir="ltr">AED {data.vat_summary.total_output_vat_aed.toLocaleString("en-AE")}</bdi>
                 </span>
               </div>
               <div className="flex justify-between text-slate-400">
                 <span>Recoverable Input VAT</span>
                 <span className="font-mono text-emerald-400">
-                  AED {data.vat_summary.total_input_vat_aed.toLocaleString("en-AE")}
+                  <bdi dir="ltr">AED {data.vat_summary.total_input_vat_aed.toLocaleString("en-AE")}</bdi>
                 </span>
               </div>
               <div className="pt-2 border-t border-slate-800 flex justify-between font-semibold">
                 <span className="text-white">Net VAT Payable</span>
                 <span className="font-mono text-gold-400">
-                  AED {data.vat_summary.net_vat_payable_aed.toLocaleString("en-AE")}
+                  <bdi dir="ltr">AED {data.vat_summary.net_vat_payable_aed.toLocaleString("en-AE")}</bdi>
                 </span>
               </div>
             </div>
@@ -96,7 +91,7 @@ export function FinanceCharts({ data }: { data: FinancialAnalyticsResponse }) {
       <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
         <h3 className="text-sm font-semibold text-white mb-3">Branch-Level Financial Comparison</h3>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-start text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="py-2 px-3">Branch</th>

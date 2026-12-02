@@ -21,6 +21,7 @@ import {
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
+import { RtlChartBox, getRtlTooltipStyle } from "../../components/RtlChartBox";
 import { StatusBadge } from "../../components/StatusBadge";
 import { apiRequest } from "../../lib/api";
 import { downloadCsv } from "../../lib/validation";
@@ -185,25 +186,18 @@ export function CommandCentrePage() {
             </div>
           </div>
 
-          <div className="h-64 w-full" dir="ltr">
+          <RtlChartBox className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.emirate_distribution} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="emirate" stroke="#94A3B8" fontSize={12} tickLine={false} />
                 <YAxis stroke="#94A3B8" fontSize={12} allowDecimals={false} tickLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0B1120",
-                    borderColor: "#334155",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
-                />
+                <Tooltip contentStyle={getRtlTooltipStyle(isRtl)} />
                 <Bar dataKey="branch_count" name={t("dash.chart.branches")} fill="#D4A338" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="department_count" name={t("dash.chart.departments")} fill="#38BDF8" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         {/* Recent Security & Audit Activity Feed */}

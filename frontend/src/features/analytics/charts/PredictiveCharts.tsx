@@ -10,16 +10,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { RtlChartBox, useChartTooltipStyle } from "../../../components/RtlChartBox";
 import type { PredictiveAnalyticsResponse } from "../types/analytics";
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#060A13",
-  borderColor: "#334155",
-  borderRadius: "8px",
-  fontSize: "12px",
-};
-
 export function PredictiveCharts({ data }: { data: PredictiveAnalyticsResponse }) {
+  const tooltipStyle = useChartTooltipStyle();
   return (
     <div className="space-y-6 bi-enter">
       {/* Model Architecture Transparency */}
@@ -42,13 +37,13 @@ export function PredictiveCharts({ data }: { data: PredictiveAnalyticsResponse }
           <p className="text-xs text-slate-400 mb-4">
             Ridge Regression with seasonal harmonics + 95% confidence envelope
           </p>
-          <div className="h-72 w-full">
+          <RtlChartBox className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={data.revenue_forecast}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="period" stroke="#94A3B8" fontSize={11} />
                 <YAxis stroke="#94A3B8" fontSize={11} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
                 <Area type="monotone" dataKey="upper_bound" name="Upper 95% CI" stroke="none" fill="#38BDF8" fillOpacity={0.14} />
                 <Area type="monotone" dataKey="lower_bound" name="Lower 95% CI" stroke="none" fill="#060A13" fillOpacity={0.75} />
@@ -56,7 +51,7 @@ export function PredictiveCharts({ data }: { data: PredictiveAnalyticsResponse }
                 <Line type="monotone" dataKey="predicted" name="Scikit-learn Forecast" stroke="#D4A338" strokeDasharray="5 4" strokeWidth={2.5} dot={{ r: 3 }} />
               </ComposedChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
 
         <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
@@ -64,20 +59,20 @@ export function PredictiveCharts({ data }: { data: PredictiveAnalyticsResponse }
           <p className="text-xs text-slate-400 mb-4">
             Projected active rented fleet units across next 3 monthly horizons
           </p>
-          <div className="h-72 w-full">
+          <RtlChartBox className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={data.rental_demand_forecast}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
                 <XAxis dataKey="period" stroke="#94A3B8" fontSize={11} />
                 <YAxis stroke="#94A3B8" fontSize={11} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
                 <Area type="monotone" dataKey="upper_bound" name="Upper CI" stroke="none" fill="#A855F7" fillOpacity={0.14} />
                 <Line type="monotone" dataKey="actual" name="Observed Units" stroke="#38BDF8" strokeWidth={2.5} />
                 <Line type="monotone" dataKey="predicted" name="Predicted Units" stroke="#F59E0B" strokeDasharray="5 4" strokeWidth={2.5} />
               </ComposedChart>
             </ResponsiveContainer>
-          </div>
+          </RtlChartBox>
         </div>
       </div>
 

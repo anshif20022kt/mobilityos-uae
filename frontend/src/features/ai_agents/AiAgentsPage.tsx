@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Cpu, Loader2, PlugZap, RefreshCw, RotateCw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -44,6 +45,7 @@ interface SuiteOutput {
 
 export function AiAgentsPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const { showToast } = useToast();
   const tenant = { accessToken, companyId, branchId };
@@ -138,31 +140,31 @@ export function AiAgentsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-white">AI Intelligence, LangGraph Agents & ERP Hub</h1>
+        <h1 className="text-xl font-bold text-white">{t("ai.title")}</h1>
         <p className="text-xs text-slate-400">
-          6 LangGraph agents, 4 cross-module intelligence suites, scikit-learn ML & Odoo/SAP integration queues.
+          {t("ai.subtitle")}
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
         {[
-          { id: "agents", label: "6 LangGraph AI Agents", icon: Bot },
-          { id: "intel", label: "Cross-Module Intelligence", icon: Sparkles },
-          { id: "ml", label: "Predictive ML Models", icon: Cpu },
-          { id: "integrations", label: "SAP, Odoo & Sync Queue", icon: PlugZap },
-        ].map((t) => {
-          const Icon = t.icon;
+          { id: "agents", label: t("ai.tab.agents"), icon: Bot },
+          { id: "intel", label: t("ai.tab.intel"), icon: Sparkles },
+          { id: "ml", label: t("ai.tab.ml"), icon: Cpu },
+          { id: "integrations", label: t("ai.tab.integrations"), icon: PlugZap },
+        ].map((item) => {
+          const Icon = item.icon;
           return (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id as typeof tab)}
+              key={item.id}
+              onClick={() => setTab(item.id as typeof tab)}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium ${
-                tab === t.id ? "bg-navy-800 text-gold-400 border border-gold-500/30" : "text-slate-400 hover:text-white"
+                tab === item.id ? "bg-navy-800 text-gold-400 border border-gold-500/30" : "text-slate-400 hover:text-white"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" /> {t.label}
+              <Icon className="h-3.5 w-3.5" /> {item.label}
             </button>
           );
         })}
@@ -176,14 +178,14 @@ export function AiAgentsPage() {
                 key={a.agent_id}
                 type="button"
                 onClick={() => setSelectedAgent(a.agent_id)}
-                className={`text-left rounded-xl border p-4 transition-colors ${
+                className={`text-start rounded-xl border p-4 transition-colors ${
                   selectedAgent === a.agent_id ? "border-gold-500/60 bg-gold-500/10" : "border-slate-800 bg-navy-900/80"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-white">{a.name}</span>
                   <span className={`rounded px-1.5 py-0.5 text-[9px] font-mono ${a.caller_authorized ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}>
-                    {a.caller_authorized ? "Authorized" : `Needs ${a.required_permission}`}
+                    {a.caller_authorized ? t("ai.authorized") : t("ai.needsPerm", { perm: a.required_permission })}
                   </span>
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-400">{a.purpose}</p>
@@ -194,16 +196,16 @@ export function AiAgentsPage() {
           {hasPermission("ai:execute") && (
             <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" /> Controlled Execution Console
+                <ShieldCheck className="h-4 w-4 text-emerald-400" /> {t("ai.consoleTitle")}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-slate-400 mr-1">Example prompts:</span>
+                <span className="text-[11px] text-slate-400 me-1">{t("ai.examplePrompts")}</span>
                 {presetPrompts.map((chip) => (
                   <button
                     key={chip}
                     type="button"
                     onClick={() => setPrompt(chip)}
-                    className="rounded-full border border-slate-700 bg-navy-950 px-2.5 py-1 text-[11px] text-slate-300 hover:border-gold-500/50 hover:text-gold-300 transition-colors text-left"
+                    className="rounded-full border border-slate-700 bg-navy-950 px-2.5 py-1 text-[11px] text-slate-300 hover:border-gold-500/50 hover:text-gold-300 transition-colors text-start"
                   >
                     {chip}
                   </button>
@@ -214,7 +216,7 @@ export function AiAgentsPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="flex items-center gap-2 text-xs text-slate-300">
                   <input type="checkbox" checked={proposeAction} onChange={(e) => setProposeAction(e.target.checked)} />
-                  Queue human-approval action for state changes
+                  {t("ai.queueApproval")}
                 </label>
                 <button
                   onClick={() => {
@@ -232,8 +234,8 @@ export function AiAgentsPage() {
                   disabled={invokeMut.isPending}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-4 py-2 text-xs font-semibold text-navy-950 disabled:opacity-60"
                 >
-                  {invokeMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                  {invokeMut.isPending ? "Running..." : "Execute Agent"}
+                  {invokeMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5 rtl:rotate-180" />}
+                  {invokeMut.isPending ? t("ai.running") : t("ai.execute")}
                 </button>
               </div>
             </div>
@@ -242,18 +244,18 @@ export function AiAgentsPage() {
           {invokeMut.isPending && (
             <div className="rounded-xl border border-gold-500/30 bg-gold-500/5 p-4 flex items-center gap-3 text-xs text-gold-200">
               <Loader2 className="h-4 w-4 animate-spin text-gold-400" />
-              Running LangGraph agent tools & RAG retrieval within your RBAC scope...
+              {t("ai.loadingAgents")}
             </div>
           )}
 
           <div className="space-y-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span className="font-semibold text-white">Agent Run History ({runs.length})</span>
-              <span>Structured domain insights • Click copy to export any briefing</span>
+              <span className="font-semibold text-white">{t("ai.runHistory")} <bdi dir="ltr">({runs.length})</bdi></span>
+              <span>{t("ai.runHistoryHint")}</span>
             </div>
             {runs.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-800 bg-navy-900/60 p-6 text-center text-xs text-slate-400">
-                Select an agent and pick an example prompt above to generate a live UAE operations briefing.
+                {t("ai.emptyRuns")}
               </div>
             ) : (
               runs.map((r) => <AgentResponseCard key={r.id} run={r} />)
@@ -273,7 +275,7 @@ export function AiAgentsPage() {
                 </div>
                 {hasPermission("ai:execute") && s.authorized && (
                   <button onClick={() => runSuiteMut.mutate(s.suite_id)} className="self-start rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-1.5 text-xs font-semibold text-navy-950">
-                    Generate Intelligence Brief
+                    {t("ai.generateBrief")}
                   </button>
                 )}
               </div>
@@ -284,9 +286,9 @@ export function AiAgentsPage() {
             <div className="rounded-xl border border-gold-500/35 bg-navy-900/95 p-5 space-y-3 text-xs">
               <div className="flex justify-between items-center">
                 <span className="text-sm font-bold text-gold-400">{suiteOut.title}</span>
-                <span className="font-mono text-emerald-300">Confidence: {suiteOut.confidence_score}%</span>
+                <span className="font-mono text-emerald-300"><bdi dir="ltr">{suiteOut.confidence_score}%</bdi></span>
               </div>
-              <div className="rounded-lg bg-navy-950 border border-slate-800 p-3 font-mono text-sky-300">
+              <div dir="ltr" className="rounded-lg bg-navy-950 border border-slate-800 p-3 font-mono text-sky-300 text-start">
                 Metrics: {JSON.stringify(suiteOut.metrics)}
               </div>
               <ul className="list-disc list-inside space-y-1 text-slate-200">
@@ -305,8 +307,8 @@ export function AiAgentsPage() {
               <h3 className="text-sm font-semibold text-white mb-2">Fleet Maintenance Risk (RandomForest)</h3>
               {mlSuite.maintenance_risk.map((m) => (
                 <div key={m.plate_number} className="flex justify-between rounded bg-navy-950 p-2.5 border border-slate-800">
-                  <span><strong className="font-mono text-gold-400">{m.plate_number}</strong> • {m.make_model}</span>
-                  <span className={`font-mono ${m.band === "high" ? "text-rose-400" : "text-emerald-400"}`}>{m.risk_score_pct}% ({m.band})</span>
+                  <span><strong className="font-mono text-gold-400"><bdi dir="ltr">{m.plate_number}</bdi></strong> • {m.make_model}</span>
+                  <span className={`font-mono ${m.band === "high" ? "text-rose-400" : "text-emerald-400"}`}><bdi dir="ltr">{m.risk_score_pct}% ({m.band})</bdi></span>
                 </div>
               ))}
             </div>
@@ -315,7 +317,7 @@ export function AiAgentsPage() {
               {mlSuite.customer_segmentation.map((cs) => (
                 <div key={cs.customer} className="flex justify-between rounded bg-navy-950 p-2.5 border border-slate-800">
                   <span className="truncate">{cs.customer}</span>
-                  <span className="font-mono text-sky-300 shrink-0">{cs.ml_cluster} • AED {cs.ltv_aed.toLocaleString()}</span>
+                  <span className="font-mono text-sky-300 shrink-0"><bdi dir="ltr">{cs.ml_cluster} • AED {cs.ltv_aed.toLocaleString()}</bdi></span>
                 </div>
               ))}
             </div>
@@ -331,11 +333,11 @@ export function AiAgentsPage() {
                 <div>
                   <div className="font-mono text-gold-400 uppercase font-semibold">{c.provider}</div>
                   <div className="text-sm font-semibold text-white">{c.display_name}</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">Auth: {c.auth_mode} • Status: {c.status}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5"><bdi dir="ltr">{c.auth_mode}</bdi> • <StatusBadge status={c.status} /></div>
                 </div>
                 {hasPermission("integrations:write") && (
                   <button onClick={() => healthCheckMut.mutate(c.id)} className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-navy-950 px-3 py-1.5 text-[11px] text-sky-300">
-                    <RefreshCw className="h-3 w-3" /> Health Check
+                    <RefreshCw className="h-3 w-3" /> {t("ai.healthCheck")}
                   </button>
                 )}
               </div>
@@ -344,7 +346,7 @@ export function AiAgentsPage() {
 
           <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h3 className="text-sm font-semibold text-white">ERP Synchronization Queue (Odoo & SAP Adapters) ({syncQueue.length})</h3>
+              <h3 className="text-sm font-semibold text-white">{t("ai.syncQueueTitle")} <bdi dir="ltr">({syncQueue.length})</bdi></h3>
               <ExportCsvButton
                 disabled={syncQueue.length === 0}
                 onClick={() =>
@@ -357,7 +359,7 @@ export function AiAgentsPage() {
               />
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs font-mono">
+              <table className="w-full text-start text-xs font-mono">
                 <thead className="border-b border-slate-800 text-[10px] uppercase text-slate-400">
                   <tr>
                     <th className="py-2 px-2">Provider</th>
@@ -371,13 +373,13 @@ export function AiAgentsPage() {
                   {syncQueue.map((q) => (
                     <tr key={q.id}>
                       <td className="py-2 px-2 uppercase text-gold-400">{q.provider}</td>
-                      <td className="py-2 px-2 text-slate-200">{q.entity_type} ({q.entity_id.slice(0, 8)}...)</td>
+                      <td className="py-2 px-2 text-slate-200"><bdi dir="ltr">{q.entity_type} ({q.entity_id.slice(0, 8)}...)</bdi></td>
                       <td className="py-2 px-2"><StatusBadge status={q.status} /></td>
-                      <td className="py-2 px-2 text-slate-300">{q.attempts}</td>
+                      <td className="py-2 px-2 text-slate-300"><bdi dir="ltr">{q.attempts}</bdi></td>
                       <td className="py-2 px-2">
                         {hasPermission("integrations:write") && (
                           <button onClick={() => retrySyncMut.mutate(q.id)} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[10px] text-sky-300">
-                            <RotateCw className="h-2.5 w-2.5" /> Retry
+                            <RotateCw className="h-2.5 w-2.5" /> {t("ai.retry")}
                           </button>
                         )}
                       </td>
@@ -389,11 +391,11 @@ export function AiAgentsPage() {
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 space-y-2 text-xs">
-            <h3 className="text-sm font-semibold text-white mb-2">Integration Logs ({syncLogs.length})</h3>
+            <h3 className="text-sm font-semibold text-white mb-2">{t("ai.logsTitle")} <bdi dir="ltr">({syncLogs.length})</bdi></h3>
             {syncLogs.slice(0, 8).map((l) => (
               <div key={l.id} className="rounded-lg border border-slate-800 bg-navy-950/70 p-2.5 flex justify-between gap-3">
                 <span className="text-slate-200">{l.message}</span>
-                <span className="font-mono text-[10px] uppercase text-amber-300 shrink-0">{l.status}</span>
+                <StatusBadge status={l.status} />
               </div>
             ))}
           </div>

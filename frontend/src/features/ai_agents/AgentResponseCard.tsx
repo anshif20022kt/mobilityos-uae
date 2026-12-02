@@ -9,6 +9,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { useLanguage } from "../../app/LanguageContext";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
 
@@ -94,6 +95,7 @@ function classifySection(rawLine: string): ParsedSection {
 
 export function AgentResponseCard({ run }: { run: AgentRunItem }) {
   const { showToast } = useToast();
+  const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
 
   const lines = run.response_text
@@ -124,7 +126,7 @@ export function AgentResponseCard({ run }: { run: AgentRunItem }) {
             <span className="text-sm font-semibold text-gold-400">{run.agent_name}</span>
             <StatusBadge status={run.status} />
             <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
-              Conf {run.confidence_score}% • {run.duration_ms} ms
+              <bdi dir="ltr">Conf {run.confidence_score}% • {run.duration_ms} ms</bdi>
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-300">&ldquo;{run.prompt}&rdquo;</p>
@@ -135,7 +137,7 @@ export function AgentResponseCard({ run }: { run: AgentRunItem }) {
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800"
         >
           {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-          {copied ? "Copied" : "Copy result"}
+          {copied ? t("ai.copied") : t("ai.copyResult")}
         </button>
       </div>
 
@@ -166,7 +168,7 @@ export function AgentResponseCard({ run }: { run: AgentRunItem }) {
                         key={idx}
                         className="rounded border border-white/10 bg-navy-950/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-white"
                       >
-                        {num}
+                        <bdi dir="ltr">{num}</bdi>
                       </span>
                     ))}
                   </div>
@@ -184,7 +186,7 @@ export function AgentResponseCard({ run }: { run: AgentRunItem }) {
 
       {run.citations && run.citations.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] text-slate-400">
-          <span className="uppercase tracking-wider font-mono text-slate-500">RAG Sources:</span>
+          <span className="uppercase tracking-wider font-mono text-slate-500">{t("ai.ragSources")}</span>
           {run.citations.slice(0, 4).map((c) => (
             <span
               key={c.source_id}

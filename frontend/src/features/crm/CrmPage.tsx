@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, MessageSquare, Plus, Search, Users, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { DataQualityBadge, StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -48,6 +49,7 @@ interface CrmSummary {
 
 export function CrmPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const tenant = { accessToken, companyId, branchId };
   const [search, setSearch] = useState("");
@@ -126,12 +128,16 @@ export function CrmPage() {
       await qc.invalidateQueries({ queryKey: ["crm-summary"] });
       setShowCustModal(false);
       setErrorMsg(null);
-      showToast({ variant: "success", title: "Customer created", message: `${custForm.name} added to CRM registry.` });
+      showToast({
+        variant: "success",
+        title: t("crm.toast.created"),
+        message: t("crm.toast.createdMsg", { name: custForm.name }),
+      });
     },
     onError: (e) => {
       const msg = e instanceof ApiError ? e.message : "Failed to create customer";
       setErrorMsg(msg);
-      showToast({ variant: "error", title: "Validation error", message: msg });
+      showToast({ variant: "error", title: t("crm.toast.valErr"), message: msg });
     },
   });
 
@@ -191,12 +197,12 @@ export function CrmPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white">CRM & Customer Intelligence</h1>
+          <h1 className="text-xl font-bold text-white">{t("crm.title")}</h1>
           <p className="text-xs text-slate-400">
-            UAE corporate & VIP customer 360 profiles, sales pipeline, churn scoring & WhatsApp adapter.
+            {t("crm.subtitle")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -214,7 +220,7 @@ export function CrmPage() {
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950"
               >
-                <Plus className="h-3.5 w-3.5" /> New Customer
+                <Plus className="h-3.5 w-3.5" /> {t("crm.newCustomer")}
               </button>
               <button
                 onClick={() => {
@@ -224,7 +230,7 @@ export function CrmPage() {
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-900 hover:bg-navy-800 px-3.5 py-2 text-xs font-medium text-slate-200"
               >
-                <Plus className="h-3.5 w-3.5" /> New Opportunity
+                <Plus className="h-3.5 w-3.5" /> {t("crm.newOpportunity")}
               </button>
             </>
           )}
@@ -234,14 +240,28 @@ export function CrmPage() {
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {[
-          { label: "Total Customers", val: `${summary?.total_customers ?? 0} (${summary?.corporate_customers ?? 0} Corp)` },
-          { label: "Active Pipeline Value", val: `AED ${(summary?.pipeline_value_aed ?? 0).toLocaleString("en-AE")}` },
-          { label: "Conversion Rate", val: `${summary?.conversion_rate_pct ?? 0}%` },
-          { label: "Lifetime Value (LTV)", val: `AED ${(summary?.total_ltv_aed ?? 0).toLocaleString("en-AE")}` },
+          {
+            label: t("crm.kpi.total"),
+            val: t("crm.kpi.totalVal", { total: summary?.total_customers ?? 0, corp: summary?.corporate_customers ?? 0 }),
+            ltr: false,
+          },
+          {
+            label: t("crm.kpi.pipeline"),
+            val: `AED ${(summary?.pipeline_value_aed ?? 0).toLocaleString("en-AE")}`,
+            ltr: true,
+          },
+          { label: t("crm.kpi.conversion"), val: `${summary?.conversion_rate_pct ?? 0}%`, ltr: true },
+          {
+            label: t("crm.kpi.ltv"),
+            val: `AED ${(summary?.total_ltv_aed ?? 0).toLocaleString("en-AE")}`,
+            ltr: true,
+          },
         ].map((k) => (
           <div key={k.label} className="rounded-xl border border-slate-800 bg-navy-900/90 p-4">
             <div className="text-xs text-slate-400">{k.label}</div>
-            <div className="mt-2 text-lg font-bold text-white font-mono">{k.val}</div>
+            <div className="mt-2 text-lg font-bold text-white font-mono">
+              {k.ltr ? <bdi dir="ltr">{k.val}</bdi> : k.val}
+            </div>
           </div>
         ))}
       </div>
@@ -250,16 +270,16 @@ export function CrmPage() {
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Users className="h-4 w-4 text-gold-400" /> Customer Master Registry ({filtered.length})
+            <Users className="h-4 w-4 text-gold-400" /> {t("crm.registry")} <bdi dir="ltr">({filtered.length})</bdi>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
-              <Search className="h-3.5 w-3.5 text-slate-500 absolute left-3 top-2.5" />
+              <Search className="h-3.5 w-3.5 text-slate-500 absolute start-3 top-2.5" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search customer, Emirate..."
-                className="w-full rounded-lg border border-slate-700 bg-navy-950 pl-8 pr-3 py-1.5 text-xs text-white"
+                placeholder={t("crm.searchPlaceholder")}
+                className="w-full rounded-lg border border-slate-700 bg-navy-950 ps-8 pe-3 py-1.5 text-xs text-white"
               />
             </div>
             <ExportCsvButton
@@ -285,16 +305,16 @@ export function CrmPage() {
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-start text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
               <tr>
-                <th className="py-2.5 px-3">Customer</th>
-                <th className="py-2.5 px-3">Type / Segment</th>
-                <th className="py-2.5 px-3">Emirate</th>
-                <th className="py-2.5 px-3">Trade Licence / TRN</th>
-                <th className="py-2.5 px-3">LTV (AED)</th>
-                <th className="py-2.5 px-3">Churn Risk</th>
-                <th className="py-2.5 px-3">360°</th>
+                <th className="py-2.5 px-3">{t("crm.col.customer")}</th>
+                <th className="py-2.5 px-3">{t("crm.col.segment")}</th>
+                <th className="py-2.5 px-3">{t("crm.col.emirate")}</th>
+                <th className="py-2.5 px-3">{t("crm.col.licTrn")}</th>
+                <th className="py-2.5 px-3">{t("crm.col.ltv")}</th>
+                <th className="py-2.5 px-3">{t("crm.col.churn")}</th>
+                <th className="py-2.5 px-3">{t("crm.col.view360")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
@@ -310,21 +330,25 @@ export function CrmPage() {
                         }
                       />
                     </div>
-                    <div className="text-[11px] text-slate-400">{c.phone}</div>
+                    <div className="text-[11px] text-slate-400">
+                      <bdi dir="ltr">{c.phone}</bdi>
+                    </div>
                   </td>
                   <td className="py-3 px-3 text-slate-300">
-                    <span className="capitalize">{c.customer_type}</span> • {c.segment}
+                    <span>{c.customer_type === "corporate" ? t("crm.corporate") : t("crm.individual")}</span> • {c.segment}
                   </td>
                   <td className="py-3 px-3 text-sky-300">{c.emirate}</td>
                   <td className="py-3 px-3 font-mono text-[11px] text-slate-400">
-                    {c.trade_license_no ?? "Individual"} {c.trn ? `• ${c.trn}` : ""}
+                    <bdi dir="ltr">
+                      {c.trade_license_no ?? t("crm.individual")} {c.trn ? `• TRN ${c.trn}` : ""}
+                    </bdi>
                   </td>
                   <td className="py-3 px-3 font-mono text-gold-400">
-                    AED {Number(c.lifetime_value_aed).toLocaleString("en-AE")}
+                    <bdi dir="ltr">AED {Number(c.lifetime_value_aed).toLocaleString("en-AE")}</bdi>
                   </td>
                   <td className="py-3 px-3 font-mono">
                     <span className={Number(c.churn_risk_score) >= 25 ? "text-amber-400" : "text-emerald-400"}>
-                      {c.churn_risk_score}%
+                      <bdi dir="ltr">{c.churn_risk_score}%</bdi>
                     </span>
                   </td>
                   <td className="py-3 px-3">
@@ -332,7 +356,7 @@ export function CrmPage() {
                       onClick={() => setSelectedCustId(c.id)}
                       className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[11px] text-sky-300 hover:bg-navy-800"
                     >
-                      <Eye className="h-3 w-3" /> 360°
+                      <Eye className="h-3 w-3" /> {t("crm.col.view360")}
                     </button>
                   </td>
                 </tr>
@@ -345,7 +369,9 @@ export function CrmPage() {
       {/* Sales Pipeline */}
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-semibold text-white">Sales Pipeline & Quotations ({opportunities.length})</h2>
+          <h2 className="text-sm font-semibold text-white">
+            {t("crm.pipelineTitle")} <bdi dir="ltr">({opportunities.length})</bdi>
+          </h2>
           <ExportCsvButton
             disabled={opportunities.length === 0}
             onClick={() =>
@@ -364,15 +390,15 @@ export function CrmPage() {
           />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-start text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
               <tr>
-                <th className="py-2 px-3">Opportunity</th>
-                <th className="py-2 px-3">Stage</th>
-                <th className="py-2 px-3">Est. Value</th>
-                <th className="py-2 px-3">Prob.</th>
-                <th className="py-2 px-3">Quotation</th>
-                <th className="py-2 px-3">Action</th>
+                <th className="py-2 px-3">{t("crm.col.opp")}</th>
+                <th className="py-2 px-3">{t("crm.col.stage")}</th>
+                <th className="py-2 px-3">{t("crm.col.estVal")}</th>
+                <th className="py-2 px-3">{t("crm.col.prob")}</th>
+                <th className="py-2 px-3">{t("crm.col.quotation")}</th>
+                <th className="py-2 px-3">{t("crm.col.action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
@@ -383,17 +409,21 @@ export function CrmPage() {
                     <StatusBadge status={o.stage} />
                   </td>
                   <td className="py-2.5 px-3 font-mono text-gold-400">
-                    AED {Number(o.estimated_value_aed).toLocaleString("en-AE")}
+                    <bdi dir="ltr">AED {Number(o.estimated_value_aed).toLocaleString("en-AE")}</bdi>
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-slate-300">{o.probability_pct}%</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-400">{o.quotation_ref ?? "—"}</td>
+                  <td className="py-2.5 px-3 font-mono text-slate-300">
+                    <bdi dir="ltr">{o.probability_pct}%</bdi>
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-slate-400">
+                    <bdi dir="ltr">{o.quotation_ref ?? "—"}</bdi>
+                  </td>
                   <td className="py-2.5 px-3">
                     {hasPermission("crm:write") && o.stage !== "won" && (
                       <button
                         onClick={() => advanceStage.mutate({ id: o.id, stage: "won" })}
                         className="rounded bg-emerald-500/20 px-2 py-1 text-[10px] text-emerald-300 hover:bg-emerald-500/30"
                       >
-                        Mark Won
+                        {t("crm.markWon")}
                       </button>
                     )}
                   </td>
@@ -409,30 +439,32 @@ export function CrmPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-xl rounded-2xl border border-slate-700 bg-navy-900 p-6 space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">Customer 360° — {c360.customer.name}</h3>
+              <h3 className="text-base font-bold text-white">
+                {t("crm.modal.360Title", { name: c360.customer.name })}
+              </h3>
               <button onClick={() => setSelectedCustId(null)} className="text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>
             </div>
             <div className="grid grid-cols-3 gap-3 text-xs">
               <div className="rounded-lg bg-navy-950 p-3 border border-slate-800">
-                <div className="text-slate-400">Contracts</div>
-                <div className="mt-1 font-mono font-bold text-white">{c360.contracts_count}</div>
+                <div className="text-slate-400">{t("crm.modal.contracts")}</div>
+                <div className="mt-1 font-mono font-bold text-white"><bdi dir="ltr">{c360.contracts_count}</bdi></div>
               </div>
               <div className="rounded-lg bg-navy-950 p-3 border border-slate-800">
-                <div className="text-slate-400">Total Billed</div>
-                <div className="mt-1 font-mono font-bold text-gold-400">AED {c360.invoices_total_aed.toLocaleString("en-AE")}</div>
+                <div className="text-slate-400">{t("crm.modal.totalBilled")}</div>
+                <div className="mt-1 font-mono font-bold text-gold-400"><bdi dir="ltr">AED {c360.invoices_total_aed.toLocaleString("en-AE")}</bdi></div>
               </div>
               <div className="rounded-lg bg-navy-950 p-3 border border-slate-800">
-                <div className="text-slate-400">Outstanding AR</div>
-                <div className="mt-1 font-mono font-bold text-amber-300">AED {c360.outstanding_aed.toLocaleString("en-AE")}</div>
+                <div className="text-slate-400">{t("crm.modal.outstandingAr")}</div>
+                <div className="mt-1 font-mono font-bold text-amber-300"><bdi dir="ltr">AED {c360.outstanding_aed.toLocaleString("en-AE")}</bdi></div>
               </div>
             </div>
             <div>
               <div className="text-xs font-semibold text-slate-200 mb-2 flex items-center gap-1.5">
-                <MessageSquare className="h-3.5 w-3.5 text-emerald-400" /> Recent Interactions (WhatsApp / Call / Email)
+                <MessageSquare className="h-3.5 w-3.5 text-emerald-400" /> {t("crm.modal.interactions")}
               </div>
               <div className="space-y-2">
                 {c360.interactions.length === 0 ? (
-                  <div className="text-xs text-slate-500">No logged interactions yet.</div>
+                  <div className="text-xs text-slate-500">{t("crm.modal.noInteractions")}</div>
                 ) : (
                   c360.interactions.map((i) => (
                     <div key={i.id} className="rounded-lg border border-slate-800 bg-navy-950/70 p-2.5 text-xs">
@@ -452,7 +484,7 @@ export function CrmPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-navy-900 p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-white">New UAE Customer</h3>
+              <h3 className="text-sm font-semibold text-white">{t("crm.modal.newCustomer")}</h3>
               <button onClick={() => setShowCustModal(false)}><X className="h-4 w-4 text-slate-400" /></button>
             </div>
             {errorMsg && <div className="mb-3 rounded bg-rose-500/10 p-2 text-xs text-rose-300">{errorMsg}</div>}
@@ -460,19 +492,19 @@ export function CrmPage() {
               <input required placeholder="Customer / Company Name" value={custForm.name} onChange={(e) => setCustForm({ ...custForm, name: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               <div className="grid grid-cols-2 gap-2">
                 <select value={custForm.customer_type} onChange={(e) => setCustForm({ ...custForm, customer_type: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white">
-                  <option value="corporate">Corporate</option>
-                  <option value="individual">Individual</option>
+                  <option value="corporate">{t("crm.corporate")}</option>
+                  <option value="individual">{t("crm.individual")}</option>
                 </select>
                 <select value={custForm.emirate} onChange={(e) => setCustForm({ ...custForm, emirate: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white">
                   {["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Al Ain"].map((em) => <option key={em} value={em}>{em}</option>)}
                 </select>
               </div>
-              <input required placeholder="UAE Phone (+971 ...)" value={custForm.phone} onChange={(e) => setCustForm({ ...custForm, phone: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+              <input required dir="ltr" placeholder="UAE Phone (+971 ...)" value={custForm.phone} onChange={(e) => setCustForm({ ...custForm, phone: e.target.value })} className="w-full text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               <div className="grid grid-cols-2 gap-2">
-                <input placeholder="Trade Licence (optional)" value={custForm.trade_license_no} onChange={(e) => setCustForm({ ...custForm, trade_license_no: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
-                <input placeholder="TRN (15 digits)" value={custForm.trn} onChange={(e) => setCustForm({ ...custForm, trn: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input dir="ltr" placeholder="Trade Licence (optional)" value={custForm.trade_license_no} onChange={(e) => setCustForm({ ...custForm, trade_license_no: e.target.value })} className="text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+                <input dir="ltr" placeholder="TRN (15 digits)" value={custForm.trn} onChange={(e) => setCustForm({ ...custForm, trn: e.target.value })} className="text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
               </div>
-              <button type="submit" disabled={createCust.isPending} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950">Create Customer</button>
+              <button type="submit" disabled={createCust.isPending} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950">{t("crm.modal.createCustomer")}</button>
             </form>
           </div>
         </div>
@@ -483,7 +515,7 @@ export function CrmPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-navy-900 p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-white">New Sales Opportunity</h3>
+              <h3 className="text-sm font-semibold text-white">{t("crm.modal.newOpp")}</h3>
               <button onClick={() => setShowOppModal(false)}><X className="h-4 w-4 text-slate-400" /></button>
             </div>
             <form onSubmit={(e) => { e.preventDefault(); createOpp.mutate(); }} className="space-y-3 text-xs">
@@ -491,8 +523,8 @@ export function CrmPage() {
                 {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
               <input required placeholder="Deal Title" value={oppForm.title} onChange={(e) => setOppForm({ ...oppForm, title: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
-              <input required type="number" placeholder="Estimated Value (AED)" value={oppForm.estimated_value_aed} onChange={(e) => setOppForm({ ...oppForm, estimated_value_aed: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
-              <button type="submit" disabled={createOpp.isPending} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950">Create Opportunity</button>
+              <input required dir="ltr" type="number" placeholder="Estimated Value (AED)" value={oppForm.estimated_value_aed} onChange={(e) => setOppForm({ ...oppForm, estimated_value_aed: e.target.value })} className="w-full text-start rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+              <button type="submit" disabled={createOpp.isPending} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950">{t("crm.modal.createOpp")}</button>
             </form>
           </div>
         </div>
