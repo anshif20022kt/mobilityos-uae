@@ -5,6 +5,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.demo_guard import guard_demo_seeded_record
 from app.core.exceptions import AppError
 from app.core.security import hash_password
 from app.core.tenancy import (
@@ -254,6 +255,8 @@ async def update_user(
         )
 
     user = membership.user
+    if payload.is_active is False or payload.role_code is not None or payload.branch_ids is not None:
+        guard_demo_seeded_record(user.email, entity_label="demo user")
     before_state = {
         "is_active": user.is_active,
         "role": membership.role.code,

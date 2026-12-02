@@ -207,6 +207,7 @@ async def list_documents(
 
 _ALLOWED_DOC_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".txt"}
 _MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+_DEMO_MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
 
 @documents_router.post("/upload", status_code=status.HTTP_201_CREATED, summary="Upload and OCR-extract UAE document")
@@ -230,6 +231,7 @@ async def upload_document(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
+    max_allowed_bytes = _DEMO_MAX_UPLOAD_BYTES if settings.DEMO_MODE else _MAX_UPLOAD_BYTES
     raw_bytes = await file.read()
     if len(raw_bytes) == 0 and not (ocr_text_hint and ocr_text_hint.strip()):
         raise AppError(
@@ -237,17 +239,13 @@ async def upload_document(
             message="Uploaded file is empty and no OCR hint text was provided.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-    if len(raw_bytes) > _MAX_UPLOAD_BYTES:
+    if len(raw_bytes) > max_allowed_bytes:
+        limit_mb = 2 if settings.DEMO_MODE else 10
         raise AppError(
             code="FILE_TOO_LARGE",
-            message="Maximum allowed document size is 10 MB.",
+            message=f"Maximum allowed document size is {limit_mb} MB.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-
-    upload_dir = Path(settings.UPLOAD_DIR) / str(ctx.company.id)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    storage_path = upload_dir / f"{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}_{uuid4().hex[:6]}_{safe_filename}"
-    storage_path.write_bytes(raw_bytes)
 
     raw_text, fields, missing, conf, lang, exp_date = _extract_ocr_text_and_fields(
         raw_bytes, safe_filename, file.content_type or "application/octet-stream", doc_type, ocr_text_hint
@@ -280,17 +278,19 @@ async def upload_document(
         ).all()
     )
 
+    doc_number = f"DOC-{ctx.company.code}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:4].upper()}"
     status_val = "mismatch_flagged" if mismatches else ("extracted" if not missing else "needs_review")
     doc = DocumentRecord(
         company_id=ctx.company.id,
         branch_id=resolved_branch_id,
-        doc_number=f"DOC-{ctx.company.code}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:4].upper()}",
+        doc_number=doc_number,
         doc_type=doc_type,
         title=title,
         file_name=safe_filename,
         mime_type=file.content_type or "application/octet-stream",
         file_size_bytes=len(raw_bytes),
-        storage_path=str(storage_path),
+        storage_path=f"db://documents/{doc_number}",
+        file_content=raw_bytes,
         version=prev_count + 1,
         status=status_val,
         ocr_language=lang,
@@ -355,6 +355,35 @@ async def upload_document(
         "expiry_date": doc.expiry_date.isoformat() if doc.expiry_date else None,
         "created_at": doc.created_at.isoformat(),
     }
+
+
+@documents_router.get("/{doc_id}/download", summary="Download uploaded document bytes stored in PostgreSQL")
+async def download_document_bytes(
+    doc_id: UUID,
+    ctx: TenantContext = Depends(require_permission("documents:read")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    doc = await db.scalar(
+        apply_optional_branch_scope(
+            select(DocumentRecord).where(DocumentRecord.id == doc_id),
+            DocumentRecord,
+            ctx,
+            allow_company_wide_null=True,
+        )
+    )
+    if doc is None:
+        raise AppError(code="DOCUMENT_NOT_FOUND", message="Document not found in active scope.", status_code=404)
+    if doc.file_content is None:
+        raise AppError(
+            code="DOCUMENT_BINARY_NOT_STORED",
+            message="Binary content was not uploaded for this seeded metadata record.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    return Response(
+        content=doc.file_content,
+        media_type=doc.mime_type or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{doc.file_name}"'},
+    )
 
 
 @documents_router.post("/{doc_id}/verify", summary="Human verification of OCR document")

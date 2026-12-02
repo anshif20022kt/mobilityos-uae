@@ -4,6 +4,8 @@ from collections import defaultdict, deque
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 
+from app.core.config import get_settings
+
 
 class SlidingWindowRateLimiter:
     """Thread-safe in-process sliding-window API rate limiter."""
@@ -36,11 +38,23 @@ async def rate_limit_middleware(request: Request, call_next):
     if path.endswith("/health/live") or path.endswith("/health/ready"):
         return await call_next(request)
 
+    settings = get_settings()
     client_ip = request.client.host if request.client else "unknown"
-    key = f"{client_ip}:{request.headers.get('X-RateLimit-Scope', 'default')}"
+    scope_suffix = request.headers.get("X-RateLimit-Scope", "default")
     override_hdr = request.headers.get("X-Test-RateLimit")
-    limit_override = int(override_hdr) if override_hdr and override_hdr.isdigit() else None
 
+    limit_override: int | None = None
+    if settings.APP_ENV in ("development", "test") and override_hdr and override_hdr.isdigit():
+        limit_override = int(override_hdr)
+    elif settings.DEMO_MODE and request.method == "POST":
+        if path.endswith("/auth/login"):
+            scope_suffix = "demo_login"
+            limit_override = 20
+        elif path.endswith("/documents/upload"):
+            scope_suffix = "demo_upload"
+            limit_override = 15
+
+    key = f"{client_ip}:{scope_suffix}"
     allowed, limit, remaining = rate_limiter.check(key, limit_override=limit_override)
     if not allowed:
         return JSONResponse(

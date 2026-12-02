@@ -1,11 +1,59 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
+
+_UNSUPPORTED_ASYNCPG_PARAMS = {"channel_binding", "gssencmode", "target_session_attrs"}
+_PLACEHOLDER_SECRET_MARKERS = (
+    "dev-only",
+    "change-me",
+    "change_me",
+    "placeholder",
+    "replace-with",
+    "default-secret",
+    "ci-only",
+    "example",
+)
+
+
+def normalize_asyncpg_database_url(raw_url: str) -> str:
+    """Convert postgres:// / postgresql:// + sslmode=require URLs (e.g. Neon) to asyncpg format."""
+    url = raw_url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+
+    parts = urlsplit(url)
+    if not parts.query:
+        return url
+
+    filtered_params: list[tuple[str, str]] = []
+    has_ssl = False
+    for key, val in parse_qsl(parts.query, keep_blank_values=True):
+        lower_key = key.lower()
+        if lower_key in _UNSUPPORTED_ASYNCPG_PARAMS:
+            continue
+        if lower_key == "sslmode":
+            if val.lower() in ("require", "verify-ca", "verify-full"):
+                has_ssl = True
+            elif val.lower() == "disable":
+                filtered_params.append(("ssl", "disable"))
+                has_ssl = True
+            continue
+        if lower_key == "ssl":
+            has_ssl = True
+        filtered_params.append((key, val))
+
+    if has_ssl and not any(k.lower() == "ssl" for k, _ in filtered_params):
+        filtered_params.append(("ssl", "require"))
+
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(filtered_params), parts.fragment))
 
 
 class Settings(BaseSettings):
@@ -20,8 +68,10 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "MOBILITYOS UAE"
     APP_VERSION: str = "1.7.0"
-    APP_ENV: Literal["development", "test", "staging", "production"] = "development"
+    APP_ENV: Literal["development", "demo", "test", "staging", "production"] = "development"
     DEBUG: bool = True
+    DEMO_MODE: bool = False
+    SEED_DEMO: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str = (
@@ -39,7 +89,10 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
 
     DEFAULT_CURRENCY: str = "AED"
     DEFAULT_VAT_RATE: float = 5.00
@@ -64,13 +117,41 @@ class Settings(BaseSettings):
 
     UPLOAD_DIR: str = "/tmp/mobilityos_uploads"
 
+    @field_validator("DATABASE_URL", "TEST_DATABASE_URL", mode="before")
+    @classmethod
+    def coerce_asyncpg_url(cls, value: str) -> str:
+        return normalize_asyncpg_database_url(str(value))
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: list[str] | str) -> list[str]:
+        if isinstance(value, str):
+            raw = value.strip()
+            if raw.startswith("["):
+                import json
+
+                parsed = json.loads(raw)
+                return [str(origin).strip().rstrip("/") for origin in parsed if str(origin).strip()]
+            return [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+        return [str(origin).strip().rstrip("/") for origin in value if str(origin).strip()]
+
     @field_validator("JWT_SECRET_KEY")
     @classmethod
     def reject_default_secret_in_production(cls, value: str, info) -> str:
         env = info.data.get("APP_ENV", "development")
-        if env in ("staging", "production") and "dev-only" in value:
-            raise ValueError("JWT_SECRET_KEY must be set to a secure secret outside development.")
+        lower_val = value.lower()
+        if env in ("staging", "production"):
+            if any(marker in lower_val for marker in _PLACEHOLDER_SECRET_MARKERS) or len(set(value)) < 8:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be set to a strong unique secret outside development/test."
+                )
         return value
+
+    @model_validator(mode="after")
+    def harden_production_defaults(self) -> "Settings":
+        if self.APP_ENV == "production":
+            self.DEBUG = False
+        return self
 
 
 @lru_cache

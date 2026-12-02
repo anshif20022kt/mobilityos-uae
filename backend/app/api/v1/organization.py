@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.demo_guard import guard_demo_seeded_record
 from app.core.exceptions import AppError
 from app.core.tenancy import (
     TenantContext,
@@ -125,6 +126,8 @@ async def update_company(
     company = await db.scalar(select(Company).where(Company.id == company_id))
     if company is None:
         raise AppError(code="COMPANY_NOT_FOUND", message="Company not found.", status_code=404)
+    if payload.is_active is False:
+        guard_demo_seeded_record(company.code, entity_label="company")
 
     before = {"name": company.name, "vat_rate": str(company.vat_rate), "is_active": company.is_active}
     for field, value in payload.model_dump(exclude_unset=True).items():
@@ -218,6 +221,8 @@ async def update_branch(
     )
     if branch is None:
         raise AppError(code="BRANCH_NOT_FOUND", message="Branch not found in active company.", status_code=404)
+    if payload.is_active is False:
+        guard_demo_seeded_record(branch.code, entity_label="branch")
 
     if not ctx.scope_all_branches and branch.id not in ctx.allowed_branch_ids:
         await deny_branch_access(

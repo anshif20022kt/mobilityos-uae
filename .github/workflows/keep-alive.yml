@@ -1,0 +1,26 @@
+name: Keep Render Backend Warm
+
+on:
+  schedule:
+    - cron: "*/14 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping backend readiness endpoint
+        env:
+          BACKEND_HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          TARGET="$BACKEND_HEALTH_URL"
+          if [ -z "$TARGET" ] && [ -n "$VITE_API_BASE_URL" ]; then
+            TARGET="${VITE_API_BASE_URL%/}/health/ready"
+          fi
+          if [ -z "$TARGET" ]; then
+            echo "Neither BACKEND_HEALTH_URL nor VITE_API_BASE_URL variable is set; skipping keep-alive ping."
+            exit 0
+          fi
+          echo "Pinging $TARGET..."
+          curl -fsS --max-time 65 "$TARGET"
