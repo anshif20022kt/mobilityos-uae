@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Calculator, FileText, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, Calculator, FileDown, FileText, ShieldCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../app/AuthContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
-import { apiRequest } from "../../lib/api";
-import { downloadCsv } from "../../lib/validation";
+import { API_BASE_URL, apiRequest } from "../../lib/api";
+import { downloadAuthorizedPdf, downloadCsv } from "../../lib/validation";
 
 interface Employee {
   id: string;
@@ -304,6 +304,28 @@ export function HrCompliancePage() {
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-gold-400">Net AED {pr.total_net_aed.toLocaleString("en-AE")}</span>
                   <StatusBadge status={pr.wps_validation_status} />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void downloadAuthorizedPdf(
+                        API_BASE_URL,
+                        `/hr/payroll-runs/${pr.id}/pdf`,
+                        `WPS-${pr.period_month}.pdf`,
+                        tenant,
+                      ).then(() =>
+                        showToast({ variant: "success", title: `Exported WPS-${pr.period_month}.pdf` }),
+                      ).catch((err) =>
+                        showToast({
+                          variant: "error",
+                          title: "PDF export failed",
+                          message: err instanceof Error ? err.message : "Permission or network error",
+                        }),
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-navy-950 px-2.5 py-1 text-[10px] text-gold-300 hover:bg-navy-800"
+                  >
+                    <FileDown className="h-3 w-3" /> Export PDF
+                  </button>
                 </div>
               </div>
               <pre className="rounded-lg bg-navy-950 border border-slate-800 p-3 text-[11px] font-mono text-emerald-300 overflow-x-auto">

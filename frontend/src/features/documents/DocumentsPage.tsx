@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { useLanguage } from "../../app/LanguageContext";
 import {
   EmptyStateCard,
   ExportCsvButton,
@@ -61,6 +62,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export function DocumentsPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const { showToast } = useToast();
   const tenant = { accessToken, companyId, branchId };
@@ -296,14 +298,14 @@ export function DocumentsPage() {
   }, [docs, searchQuery, filterType, filterStatus, filterBranch]);
 
   return (
-    <div className="space-y-6">
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <FileText className="h-5 w-5 text-emerald-400" /> Document OCR & UAE Compliance Intake
+            <FileText className="h-5 w-5 text-emerald-400" /> {t("docs.title")}
           </h1>
           <p className="text-xs text-slate-400">
-            Ingest invoices, Emirates IDs, UAE Trade Licences, Mulkiya cards & insurance policies with automated field extraction
+            {t("docs.subtitle")}
           </p>
         </div>
         <RefreshStatusBar
@@ -317,7 +319,7 @@ export function DocumentsPage() {
         <form onSubmit={handleUpload} className="rounded-xl border border-slate-800 bg-navy-900 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-white">Upload & Extract Document</h2>
+              <h2 className="text-sm font-semibold text-white">{t("docs.uploadHeading")}</h2>
               <span className="text-[11px] text-slate-400">PDF, PNG, JPG, TXT • max 10 MB</span>
             </div>
 
@@ -342,7 +344,7 @@ export function DocumentsPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
                 >
                   {loadingSample ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                  Load UAE sample document
+                  {t("docs.loadSample")}
                 </button>
               </div>
             )}
@@ -425,7 +427,7 @@ export function DocumentsPage() {
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-navy-950 hover:bg-emerald-400 disabled:opacity-60"
             >
               {isUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
-              {isUploading ? "Extracting OCR..." : "Upload & Extract"}
+              {isUploading ? "Extracting OCR..." : t("docs.uploadBtn")}
             </button>
           </div>
 
@@ -441,7 +443,7 @@ export function DocumentsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Documents ({filteredDocs.length}
+              {t("docs.tableHeading")} ({filteredDocs.length}
               {filteredDocs.length !== docs.length ? ` of ${docs.length}` : ""})
             </h2>
             <p className="text-[11px] text-slate-400">Sorted newest first • Click &ldquo;View Fields&rdquo; to inspect extracted OCR data</p>
@@ -549,17 +551,17 @@ export function DocumentsPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-start text-xs">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="pb-2.5 pr-3 font-medium">Title / Doc #</th>
-                  <th className="pb-2.5 pr-3 font-medium">Type</th>
-                  <th className="pb-2.5 pr-3 font-medium">Status</th>
-                  <th className="pb-2.5 pr-3 font-medium">Branch</th>
-                  <th className="pb-2.5 pr-3 font-medium">OCR Confidence</th>
-                  <th className="pb-2.5 pr-3 font-medium">Uploaded By</th>
-                  <th className="pb-2.5 pr-3 font-medium">Uploaded At</th>
-                  <th className="pb-2.5 font-medium text-right">Actions</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.title")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.type")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.status")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.branch")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.confidence")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.uploadedBy")}</th>
+                  <th className="pb-2.5 pe-3 font-medium">{t("docs.col.uploadedAt")}</th>
+                  <th className="pb-2.5 font-medium text-end">{t("docs.col.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -629,7 +631,7 @@ export function DocumentsPage() {
                           onClick={() => setDrawerDoc(doc)}
                           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-navy-950 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
                         >
-                          <Eye className="h-3 w-3" /> View fields
+                          <Eye className="h-3 w-3" /> {t("docs.viewFields")}
                         </button>
                         {hasPermission("documents:verify") && doc.status !== "verified" && (
                           <button
@@ -638,7 +640,7 @@ export function DocumentsPage() {
                             onClick={() => verifyDoc.mutate(doc.id)}
                             className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
                           >
-                            <CheckCircle2 className="h-3 w-3" /> Verify
+                            <CheckCircle2 className="h-3 w-3" /> {t("docs.verify")}
                           </button>
                         )}
                       </td>

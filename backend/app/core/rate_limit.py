@@ -4,6 +4,8 @@ from collections import defaultdict, deque
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 
+from app.core.config import get_settings
+
 
 class SlidingWindowRateLimiter:
     """Thread-safe in-process sliding-window API rate limiter."""
@@ -38,8 +40,13 @@ async def rate_limit_middleware(request: Request, call_next):
 
     client_ip = request.client.host if request.client else "unknown"
     key = f"{client_ip}:{request.headers.get('X-RateLimit-Scope', 'default')}"
+    settings = get_settings()
     override_hdr = request.headers.get("X-Test-RateLimit")
-    limit_override = int(override_hdr) if override_hdr and override_hdr.isdigit() else None
+    limit_override = (
+        int(override_hdr)
+        if settings.APP_ENV in ("development", "test") and override_hdr and override_hdr.isdigit()
+        else None
+    )
 
     allowed, limit, remaining = rate_limiter.check(key, limit_override=limit_override)
     if not allowed:

@@ -21,10 +21,12 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../app/AuthContext";
-import { GlobalSearchButton, NotificationBell, ReleaseVersionBadge } from "./ShellWidgets";
+import { useLanguage } from "../app/LanguageContext";
+import { GlobalSearchButton, LanguageToggleButton, NotificationBell, ReleaseVersionBadge } from "./ShellWidgets";
 
 interface NavItem {
   label: string;
+  labelKey: string;
   to: string;
   icon: React.ComponentType<{ className?: string }>;
   release: "R1" | "R2" | "R3" | "R4";
@@ -32,24 +34,25 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: "Executive Command", to: "/", icon: LayoutDashboard, release: "R1", activeInR1: true },
-  { label: "Analytics & Intelligence", to: "/analytics", icon: BarChart3, release: "R1", activeInR1: true },
-  { label: "Organization & Emirates", to: "/organization", icon: Building2, release: "R1", activeInR1: true },
-  { label: "CRM & Intelligence", to: "/crm", icon: Activity, release: "R2", activeInR1: true },
-  { label: "Fleet & Assets", to: "/fleet", icon: Car, release: "R2", activeInR1: true },
-  { label: "Rentals & Contracts", to: "/rentals", icon: FileSpreadsheet, release: "R2", activeInR1: true },
-  { label: "Finance & Odoo ERP", to: "/finance", icon: Landmark, release: "R2", activeInR1: true },
-  { label: "Workshop & Service", to: "/workshop", icon: Wrench, release: "R3", activeInR1: true },
-  { label: "Procurement & Vendors", to: "/procurement", icon: PackageSearch, release: "R3", activeInR1: true },
-  { label: "HR & UAE Compliance", to: "/hr", icon: Users, release: "R1", activeInR1: true },
-  { label: "Document OCR", to: "/documents", icon: FileCheck2, release: "R4", activeInR1: true },
-  { label: "n8n Automation", to: "/automation", icon: GitBranch, release: "R3", activeInR1: true },
-  { label: "AI BI & Agents", to: "/ai-agents", icon: Bot, release: "R4", activeInR1: true },
-  { label: "Security & Audit", to: "/audit", icon: ShieldCheck, release: "R1", activeInR1: true },
+  { label: "Executive Command", labelKey: "nav.commandCentre", to: "/", icon: LayoutDashboard, release: "R1", activeInR1: true },
+  { label: "Analytics & Intelligence", labelKey: "nav.analytics", to: "/analytics", icon: BarChart3, release: "R1", activeInR1: true },
+  { label: "Organization & Emirates", labelKey: "nav.organization", to: "/organization", icon: Building2, release: "R1", activeInR1: true },
+  { label: "CRM & Intelligence", labelKey: "nav.crm", to: "/crm", icon: Activity, release: "R2", activeInR1: true },
+  { label: "Fleet & Assets", labelKey: "nav.fleet", to: "/fleet", icon: Car, release: "R2", activeInR1: true },
+  { label: "Rentals & Contracts", labelKey: "nav.rentals", to: "/rentals", icon: FileSpreadsheet, release: "R2", activeInR1: true },
+  { label: "Finance & Odoo ERP", labelKey: "nav.finance", to: "/finance", icon: Landmark, release: "R2", activeInR1: true },
+  { label: "Workshop & Service", labelKey: "nav.workshop", to: "/workshop", icon: Wrench, release: "R3", activeInR1: true },
+  { label: "Procurement & Vendors", labelKey: "nav.procurement", to: "/procurement", icon: PackageSearch, release: "R3", activeInR1: true },
+  { label: "HR & UAE Compliance", labelKey: "nav.hr", to: "/hr", icon: Users, release: "R1", activeInR1: true },
+  { label: "Document OCR", labelKey: "nav.documents", to: "/documents", icon: FileCheck2, release: "R4", activeInR1: true },
+  { label: "n8n Automation", labelKey: "nav.automation", to: "/automation", icon: GitBranch, release: "R3", activeInR1: true },
+  { label: "AI BI & Agents", labelKey: "nav.aiAgents", to: "/ai-agents", icon: Bot, release: "R4", activeInR1: true },
+  { label: "Security & Audit", labelKey: "nav.audit", to: "/audit", icon: ShieldCheck, release: "R1", activeInR1: true },
 ];
 
 export function EnterpriseShell({ children }: { children: React.ReactNode }) {
   const { user, companyId, branchId, switchCompany, switchBranch, logout } = useAuth();
+  const { t, isRtl } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
 
@@ -60,7 +63,7 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
   const branches = activeCompany?.branches ?? [];
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-navy-900 border-r border-slate-800/80">
+    <div className="flex h-full flex-col bg-navy-900 border-e border-slate-800/80">
       <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-800/80">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-gold-400 to-gold-600 text-navy-950 font-bold text-sm shadow-lg shadow-gold-500/15">
           M
@@ -75,7 +78,7 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
         <div className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-          Enterprise Modules (12)
+          {t("nav.groupTitle")}
         </div>
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -95,10 +98,10 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
             >
               <span className="flex items-center gap-2.5 truncate">
                 <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-gold-400" : ""}`} />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{t(item.labelKey, item.label)}</span>
               </span>
               {!item.activeInR1 && (
-                <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
+                <span className="ms-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
                   {item.release}
                 </span>
               )}
@@ -118,10 +121,10 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
             <button
               onClick={() => logout()}
               className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-400 transition-colors"
-              title="Sign out"
+              title={t("shell.signOut")}
             >
               <LogOut className="h-3.5 w-3.5" />
-              Sign out
+              {t("shell.signOut")}
             </button>
           </div>
         </div>
@@ -130,9 +133,9 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-navy-950 text-slate-100 flex">
+    <div dir={isRtl ? "rtl" : "ltr"} className="min-h-screen bg-navy-950 text-slate-100 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 fixed inset-y-0 left-0 z-30">
+      <aside className="hidden lg:block w-64 shrink-0 fixed inset-y-0 start-0 z-30">
         {sidebarContent}
       </aside>
 
@@ -155,7 +158,7 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div className="flex-1 lg:ps-64 flex flex-col min-w-0">
         <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-navy-950/90 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3">
             <div className="flex items-center gap-3">
@@ -177,6 +180,7 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <GlobalSearchButton />
               <NotificationBell />
+              <LanguageToggleButton />
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
@@ -186,7 +190,7 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
                   aria-label="Active Operating Company"
                   value={companyId ?? activeCompany?.id ?? ""}
                   onChange={(e) => switchCompany(e.target.value)}
-                  className="appearance-none rounded-lg border border-slate-700/80 bg-navy-900 pl-3 pr-8 py-1.5 text-xs font-medium text-slate-100 focus:border-gold-500 focus:outline-none"
+                  className="appearance-none rounded-lg border border-slate-700/80 bg-navy-900 ps-3 pe-8 py-1.5 text-xs font-medium text-slate-100 focus:border-gold-500 focus:outline-none"
                 >
                   {user.companies.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -194,7 +198,7 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                <ChevronDown className="pointer-events-none absolute end-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
               </div>
 
               {/* Emirate Branch Scope Selector */}
@@ -203,7 +207,7 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
                   aria-label="Active Emirate Branch Scope"
                   value={branchId ?? ""}
                   onChange={(e) => switchBranch(e.target.value || null)}
-                  className="appearance-none rounded-lg border border-slate-700/80 bg-navy-900 pl-3 pr-8 py-1.5 text-xs font-medium text-slate-200 focus:border-gold-500 focus:outline-none"
+                  className="appearance-none rounded-lg border border-slate-700/80 bg-navy-900 ps-3 pe-8 py-1.5 text-xs font-medium text-slate-200 focus:border-gold-500 focus:outline-none"
                 >
                   <option value="">
                     {activeCompany?.scope_all_branches
@@ -216,7 +220,7 @@ export function EnterpriseShell({ children }: { children: React.ReactNode }) {
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                <ChevronDown className="pointer-events-none absolute end-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
               </div>
             </div>
           </div>

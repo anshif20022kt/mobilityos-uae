@@ -112,3 +112,30 @@ export function downloadCsv(
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+export async function downloadAuthorizedPdf(
+  apiBaseUrl: string,
+  path: string,
+  filename: string,
+  tenant: { accessToken: string | null; companyId: string | null; branchId?: string | null },
+) {
+  const headers = new Headers();
+  if (tenant.accessToken) headers.set("Authorization", `Bearer ${tenant.accessToken}`);
+  if (tenant.companyId) headers.set("X-Company-Id", tenant.companyId);
+  if (tenant.branchId) headers.set("X-Branch-Id", tenant.branchId);
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const res = await fetch(`${apiBaseUrl}${normalizedPath}`, { headers });
+  if (!res.ok) {
+    throw new Error(`PDF export failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename.endsWith(".pdf") ? filename : `${filename}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Car, Navigation, Plus, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
@@ -30,6 +31,7 @@ interface Vehicle {
 
 export function FleetPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const tenant = { accessToken, companyId, branchId };
   const [showAdd, setShowAdd] = useState(false);
@@ -140,12 +142,12 @@ export function FleetPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white">Fleet & Asset Management</h1>
+          <h1 className="text-xl font-bold text-white">{t("fleet.title")}</h1>
           <p className="text-xs text-slate-400">
-            UAE VIN registry, Mulkiya & insurance compliance, Salik/fines, branch transfers & telematics.
+            {t("fleet.subtitle")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -156,7 +158,7 @@ export function FleetPage() {
           />
           {hasPermission("fleet:write") && (
             <button onClick={() => { setErr(null); setShowAdd(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3.5 py-2 text-xs font-semibold text-navy-950">
-              <Plus className="h-3.5 w-3.5" /> Register Vehicle
+              <Plus className="h-3.5 w-3.5" /> {t("fleet.registerBtn")}
             </button>
           )}
         </div>
@@ -165,10 +167,10 @@ export function FleetPage() {
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {[
-          { label: "Total Fleet Units", val: `${summary?.total_vehicles ?? 0} (${summary?.available_vehicles ?? 0} Avail)` },
-          { label: "Live Utilization", val: `${summary?.utilization_pct ?? 0}%` },
-          { label: "Fuel & Maintenance", val: `AED ${((summary?.fuel_expense_aed ?? 0) + (summary?.maintenance_expense_aed ?? 0)).toLocaleString("en-AE")}` },
-          { label: "Salik & Traffic Fines", val: `AED ${(summary?.salik_and_fines_aed ?? 0).toLocaleString("en-AE")}` },
+          { label: t("fleet.kpi.units"), val: `${summary?.total_vehicles ?? 0} (${summary?.available_vehicles ?? 0} Avail)` },
+          { label: t("fleet.kpi.util"), val: `${summary?.utilization_pct ?? 0}%` },
+          { label: t("fleet.kpi.maint"), val: `AED ${((summary?.fuel_expense_aed ?? 0) + (summary?.maintenance_expense_aed ?? 0)).toLocaleString("en-AE")}` },
+          { label: t("fleet.kpi.salik"), val: `AED ${(summary?.salik_and_fines_aed ?? 0).toLocaleString("en-AE")}` },
         ].map((k) => (
           <div key={k.label} className="rounded-xl border border-slate-800 bg-navy-900/90 p-4">
             <div className="text-xs text-slate-400">{k.label}</div>
@@ -192,7 +194,7 @@ export function FleetPage() {
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Car className="h-4 w-4 text-gold-400" /> Vehicle Registry ({vehicles.length})
+            <Car className="h-4 w-4 text-gold-400" /> {t("fleet.registry")} ({vehicles.length})
           </div>
           <ExportCsvButton
             disabled={vehicles.length === 0}
@@ -217,7 +219,7 @@ export function FleetPage() {
           />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-start text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
               <tr>
                 <th className="py-2 px-3">Plate / VIN</th>
@@ -268,7 +270,7 @@ export function FleetPage() {
         <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Navigation className="h-4 w-4 text-sky-400" /> GPS / Telematics Interface
+              <Navigation className="h-4 w-4 text-sky-400" /> {t("fleet.telematics")}
             </div>
             <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-mono text-amber-300">
               SIMULATED TELEMETRY MODE

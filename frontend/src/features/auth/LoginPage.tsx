@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Building2, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
-import { ApiError } from "../../lib/api";
+import { ApiError, apiRequest } from "../../lib/api";
 
 const DEMO_PERSONAS = [
   {
@@ -42,6 +42,44 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [appEnv, setAppEnv] = useState<string | null>(null);
+  const [quickSigningEmail, setQuickSigningEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ environment?: string }>("/health/live")
+      .then((res) => {
+        if (active) setAppEnv(res.environment ?? null);
+      })
+      .catch(() => {
+        if (active) setAppEnv(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showQuickDemoButtons = appEnv === "development" || appEnv === "demo";
+
+  const handleQuickDemoLogin = async (demoEmail: string, demoPassword: string) => {
+    setEmail(demoEmail);
+    setPassword(demoPassword);
+    setError(null);
+    setQuickSigningEmail(demoEmail);
+    setSubmitting(true);
+    try {
+      await login(demoEmail, demoPassword);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Unable to reach MOBILITYOS UAE API server.");
+      }
+    } finally {
+      setSubmitting(false);
+      setQuickSigningEmail(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,33 +203,42 @@ export function LoginPage() {
             </form>
           </div>
 
-          {/* Seeded Persona Helper for Demonstration */}
-          <div className="rounded-xl border border-slate-800/80 bg-navy-900/50 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-300 mb-2.5">
-              <KeyRound className="h-3.5 w-3.5 text-gold-400" />
-              UAE Demo Personas (Click to Populate)
+          {/* Seeded Quick-Login Helpers (shown only in development or demo environment) */}
+          {showQuickDemoButtons && (
+            <div className="rounded-xl border border-slate-800/80 bg-navy-900/50 p-4">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-300 mb-2.5">
+                <span className="flex items-center gap-2">
+                  <KeyRound className="h-3.5 w-3.5 text-gold-400" />
+                  Quick Demo Login ({appEnv})
+                </span>
+                <span className="text-[10px] font-mono text-slate-500">One-Click Sign In</span>
+              </div>
+              <div className="space-y-1.5">
+                {DEMO_PERSONAS.map((p) => {
+                  const isBusy = quickSigningEmail === p.email;
+                  return (
+                    <button
+                      key={p.email}
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void handleQuickDemoLogin(p.email, p.password)}
+                      className="w-full text-left rounded-lg border border-slate-800 bg-navy-950/70 hover:border-gold-500/40 px-3 py-2 transition-colors flex items-center justify-between gap-2 disabled:opacity-60"
+                    >
+                      <div>
+                        <div className="text-xs font-medium text-slate-200">{p.email}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {p.label} • {p.scope}
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono text-gold-400 shrink-0">
+                        {isBusy ? "Signing in..." : "Quick Login"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="space-y-1.5">
-              {DEMO_PERSONAS.map((p) => (
-                <button
-                  key={p.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(p.email);
-                    setPassword(p.password);
-                    setError(null);
-                  }}
-                  className="w-full text-left rounded-lg border border-slate-800 bg-navy-950/70 hover:border-gold-500/40 px-3 py-2 transition-colors flex items-center justify-between gap-2"
-                >
-                  <div>
-                    <div className="text-xs font-medium text-slate-200">{p.label}</div>
-                    <div className="text-[11px] text-slate-400">{p.scope}</div>
-                  </div>
-                  <span className="text-[10px] font-mono text-gold-400 shrink-0">Fill</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

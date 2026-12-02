@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./app/AuthContext";
+import { LanguageProvider } from "./app/LanguageContext";
 import { ToastProvider } from "./components/ToastContext";
 import { EnterpriseShell } from "./components/EnterpriseShell";
 import { AiAgentsPage } from "./features/ai_agents/AiAgentsPage";
@@ -73,13 +74,15 @@ function ProtectedRoutes() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <ToastProvider>
-          <BrowserRouter>
-            <ProtectedRoutes />
-          </BrowserRouter>
-        </ToastProvider>
-      </AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <ToastProvider>
+            <BrowserRouter>
+              <ProtectedRoutes />
+            </BrowserRouter>
+          </ToastProvider>
+        </AuthProvider>
+      </LanguageProvider>
     </QueryClientProvider>
   );
 }

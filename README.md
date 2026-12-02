@@ -1,16 +1,103 @@
 # MOBILITYOS UAE — Enterprise Automotive ERP, CRM & AI Operations Platform
 
-**MOBILITYOS UAE** is a multi-company, multi-branch enterprise operations platform designed for UAE automotive and mobility groups operating across **Dubai, Abu Dhabi, Sharjah, Ajman, and Al Ain**.
+**MOBILITYOS UAE** (Release **1.8.0**) is a multi-company, branch-isolated enterprise operating platform built for **Al Noor Mobility Group** across **Dubai, Abu Dhabi, Sharjah, Ajman, and Al Ain**. It integrates fleet operations, car rentals, UAE 5% VAT accounting, workshop servicing, procurement, MoHRE/WPS payroll compliance, bilingual OCR ingestion (`ara+eng`), and RBAC-governed AI intelligence into one cohesive FastAPI + React + PostgreSQL platform.
 
-## Business Capabilities (6-Release Roadmap)
+---
 
-- **Release 1 (Active): Enterprise Foundation** — Multi-company & branch hierarchy, RBAC & JWT security, audit logging, PostgreSQL + Alembic migrations, FastAPI REST APIs, React + TypeScript executive workspace, Docker Compose, automated tests.
-- **Release 2: Core ERP & CRM** — Odoo Community integration (system of record for GL/AR/AP), corporate accounts, sales pipeline, fleet asset registry, rental contracts, invoicing & payment tracking.
-- **Release 3: Business Operations** — Workshop maintenance, procurement & suppliers, document storage, n8n workflow automation, multi-tier approval hierarchies.
-- **Release 4: AI Intelligence** — OCR ingestion (MongoDB + OCR), pgvector RAG, LangChain/LangGraph agents with human-in-the-loop approvals, Scikit-learn maintenance & utilization predictions.
-- **Release 5: Enterprise Readiness** — UAE e-invoicing preparation/validation (sandbox provider), English/Arabic i18n readiness, fine-grained permissions, performance tuning, security hardening.
-- **Release 6: Deployment & Portfolio** — Production Docker setup, architecture diagrams, demo walkthroughs, synthetic UAE dataset, API docs.
+## System Architecture
 
-## Quick Start (Local Development)
+```mermaid
+flowchart TD
+    UI["React 18 + TypeScript + Vite Frontend (EN/AR RTL, Toast, Search Ctrl+K)"] --> API["FastAPI REST API (/api/v1)"]
+    API --> SEC["JWT Auth, TOTP MFA, Sliding-Window Rate Limiter & Immutable Audit Trail"]
+    API --> TEN["Multi-Company (ANPM / ANFL / ANAT) & Branch RBAC Enforcement"]
+    TEN --> OPS["Operations: CRM, Fleet, Rentals, Finance (5% VAT PDF), Workshop, Procurement"]
+    TEN --> HR["HR & UAE Labour Compliance (Emirates ID, EOSB, WPS SIF & PDF)"]
+    TEN --> DOC["Document OCR Pipeline (Tesseract ara+eng + poppler + pypdf Fallback)"]
+    TEN --> AI["LangGraph AI Agents, pgvector RAG & Scikit-Learn Predictive Models"]
+    OPS --> PG["PostgreSQL + pgvector"]
+    HR --> PG
+    DOC --> PG
+    AI --> PG
+    OPS -. "Adapter Queue / Outbox" .-> EXT["Odoo Community / SAP S/4HANA / n8n Webhooks (HMAC-SHA256)"]
+```
 
-See [`docs/architecture.md`](docs/architecture.md) for the full system blueprint and [`docs/setup.md`](docs/setup.md) for step-by-step setup and testing instructions.
+---
+
+## Key Capabilities (Releases 1.0 – 1.8)
+
+- **Multi-Company & Emirate Branch Isolation**: Supports **ANPM** (`Al Noor Premium Motors`), **ANFL** (`Al Noor Fleet Leasing`), and **ANAT** (`Al Noor Automotive Trading`) across 7 UAE branches (`DXB-HQ`, `AUH-01`, `DXB-AQZ`, `AUH-MSF`, `AAN-01`, `SHJ-IND`, `AJM-01`) with strict `X-Company-Id` / `X-Branch-Id` scoping and foreign-key boundary verification.
+- **Enterprise Auth, Security & Governance**: Argon2 password hashing, JWT access/refresh token rotation, optional TOTP MFA, active session revocation, environment-gated rate limiting (`X-Test-RateLimit` restricted to `development` and `test`), and filterable Security & Audit trail (`status`, `user`, `module`, `date_from`/`date_to`) with JSON state inspection drawer.
+- **Core UAE Automotive Modules**:
+  - **CRM & Sales Pipeline**: Corporate/VIP accounts, 15-digit UAE TRN and `+971` phone validation, 360° customer views, churn risk, and data-quality indicators.
+  - **Fleet & Rentals**: Emirate plate validation, Mulkiya/insurance 30-day expiry tracking, inter-branch transfers, rental contracts with automatic 5% UAE VAT calculation, vehicle return billing, and official PDF exports.
+  - **Finance, Workshop & Procurement**: Customer/vendor VAT ledger, bank reconciliation, job cards with QA release, PO approvals, GRN + 3-way matching, and Odoo/SAP adapter queue visibility.
+  - **HR & UAE Labour Compliance**: Emirates ID (`784-YYYY-NNNNNNN-C`) validation, Emiratisation metrics, UAE Labour Law EOSB gratuity estimator, duplicate-guarded WPS payroll preparation, and branch-confidential WPS SIF/PDF exports.
+- **Bilingual Document OCR (`ara+eng`)**: Image and scanned/digital PDF ingestion powered by **Tesseract OCR (`ara+eng`)**, `poppler-utils` (`pdftoppm`), and `pypdf` with automatic fallback to pasted hint text, curated 20-file UAE sample loader (`sample_data/uae_documents/`), mismatch/expiry detection, newest-first searchable table, and extracted-fields drawer.
+- **AI Agents & Predictive ML**: Controlled LangGraph tool-calling agents (with human approval queuing for mutations), pgvector knowledge retrieval, structured domain briefing cards, and offline-trained scikit-learn RandomForest/KMeans risk models (`data/training/`, `backend/ml/`).
+- **UX & Localization**: English / Arabic language toggle with full RTL layout across main navigation, Executive Command Centre, Document OCR, and Fleet pages; `Ctrl+K` global search; live compliance notifications bell; CSV export across data tables; PDF exports for invoices, rental contracts, and WPS payroll runs.
+
+---
+
+## Seeded Demo Accounts
+
+When `APP_ENV` is `development` or `demo`, the Login page renders one-click Quick Demo Login buttons for all 5 personas:
+
+| Role | Email | Password | Authorized Scope |
+| --- | --- | --- | --- |
+| Group CEO (Superadmin) | `tariq.almaktoum@alnoor.ae` | `Group123!` | All 3 companies (`ANPM`, `ANFL`, `ANAT`), all 7 branches |
+| Group Finance Controller | `nadia.hassan@alnoor.ae` | `Finance123!` | `ANPM` & `ANFL`, all branches (`DXB-HQ`, `AUH-01`, `DXB-AQZ`, `AUH-MSF`, `AAN-01`) |
+| Dubai Branch Manager | `khalid.alnuaimi@alnoor.ae` | `Dubai123!` | `ANPM` — strictly `DXB-HQ` only |
+| Northern Emirates Supervisor | `reem.almansoori@alnoor.ae` | `Sharjah123!` | `ANAT` — `SHJ-IND` & `AJM-01` only |
+| Compliance Auditor (Read-Only) | `omar.alketbi@alnoor.ae` | `Audit123!` | `ANPM` & `ANFL` read-only + Audit Trail |
+
+---
+
+## Setup & Run Commands
+
+### 1. Docker Compose (Recommended)
+
+```bash
+# Build and start PostgreSQL, FastAPI backend (with Tesseract ara+eng + poppler), and React frontend
+docker compose up -d --build postgres backend frontend
+
+# Seed idempotent synthetic UAE operational data (safe to run multiple times)
+docker exec mobilityos_backend python -m app.db.seed_demo_uae
+```
+
+- Frontend Workspace: `http://localhost:5173`
+- Backend API & Swagger Docs: `http://localhost:8000/docs`
+- Live Health Endpoint: `http://localhost:8000/api/v1/health/live`
+
+### 2. Local Development & Tests
+
+```bash
+# Backend lint & test suite (requires test database on localhost:55432)
+backend/.venv/bin/ruff check backend/app backend/tests
+backend/.venv/bin/pytest -c backend/pyproject.toml backend
+
+# Frontend typecheck, production build & Vitest suite
+npm --prefix frontend run build
+npm --prefix frontend test
+```
+
+---
+
+## Automated Verification Results (Release 1.8)
+
+- **Backend Lint (`ruff`)**: `All checks passed!`
+- **Backend Pytest Suite**: `27 passed` across `test_auth_tenancy.py`, `test_security_audit_r161.py`, `test_release_16.py`, `test_release_17.py`, `test_release_18.py`, and module suites (auth, RBAC, multi-tenant/branch isolation, Tesseract OCR & fallback, PDF exports, rate-limit `APP_ENV` gating, audit filters, idempotent UAE seeding).
+- **Frontend Production Build & Vitest**: `vite build` clean; `5 test files, 10 tests passed` (Quick Demo Login `APP_ENV` gating, English/Arabic RTL shell & dashboard toggle, Documents OCR table & drawer, Toast & Global Search `Ctrl+K`, Security & Audit filters & detail panel).
+- **Live Security Audit Matrix**: `227/227` probes passed (`152/152` RBAC, `26/26` company isolation, `36/36` branch isolation, `13/13` token/header hardening).
+
+---
+
+## Screenshots (`docs/screenshots/`)
+
+Place captured screenshots at these paths for portfolio presentation (see [`docs/screenshots/README.md`](docs/screenshots/README.md)):
+
+- **Executive Command Centre (English LTR)**: `docs/screenshots/command-centre-en.png`
+- **Arabic RTL Navigation & Dashboard**: `docs/screenshots/command-centre-rtl-ar.png`
+- **Document OCR Table & Extracted Fields Drawer**: `docs/screenshots/document-ocr-drawer.png`
+- **AI Agents Structured Briefing Console**: `docs/screenshots/ai-agents-briefing.png`
+- **Security & Audit Filters + Event Detail Drawer**: `docs/screenshots/security-audit-panel.png`

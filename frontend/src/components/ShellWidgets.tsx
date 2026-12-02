@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, AlertTriangle, Bell, Info, Search, Sparkles, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, Bell, Info, Languages, Search, Sparkles, X } from "lucide-react";
 import { useAuth } from "../app/AuthContext";
+import { useLanguage } from "../app/LanguageContext";
 import { apiRequest } from "../lib/api";
 import { StatusBadge } from "./StatusBadge";
 
@@ -52,7 +53,7 @@ export function ReleaseVersionBadge() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const version = data?.version ?? "1.7.0";
+  const version = data?.version ?? "1.8.0";
 
   return (
     <div className="flex items-center gap-2">
@@ -65,6 +66,21 @@ export function ReleaseVersionBadge() {
         UAE Demo
       </span>
     </div>
+  );
+}
+
+export function LanguageToggleButton() {
+  const { lang, toggleLanguage } = useLanguage();
+  return (
+    <button
+      type="button"
+      onClick={toggleLanguage}
+      aria-label={lang === "en" ? "Switch interface to Arabic (RTL)" : "Switch interface to English (LTR)"}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-navy-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-700 hover:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+    >
+      <Languages className="h-3.5 w-3.5 text-gold-400" />
+      <span>{lang === "en" ? "العربية" : "English"}</span>
+    </button>
   );
 }
 
