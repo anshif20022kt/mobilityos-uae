@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { resolveViteBase } from "./src/lib/deployConfig";
 
 export default defineConfig(({ command }) => ({
-  base: resolveViteBase(command),
+  base: '/',
   plugins: [react()],
   server: {
     host: "0.0.0.0",
