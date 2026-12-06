@@ -7,6 +7,12 @@ import { BackendWakeupGate } from "./components/BackendWakeupGate";
 import { ToastProvider } from "./components/ToastContext";
 import { EnterpriseShell } from "./components/EnterpriseShell";
 
+const LandingPage = lazy(() =>
+  import("./features/public/LandingPage").then((m) => ({ default: m.LandingPage })),
+);
+const CustomerPortalPage = lazy(() =>
+  import("./features/public/CustomerPortalPage").then((m) => ({ default: m.CustomerPortalPage })),
+);
 const AiAgentsPage = lazy(() =>
   import("./features/ai_agents/AiAgentsPage").then((m) => ({ default: m.AiAgentsPage })),
 );
@@ -94,35 +100,44 @@ function ProtectedRoutes() {
   if (!user) {
     return (
       <Suspense fallback={<RouteLoadingFallback />}>
-        <LoginPage />
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/admin/login" element={<LoginPage />} />
+          <Route path="/customer/login" element={<CustomerPortalPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </Suspense>
     );
   }
 
   return (
-    <EnterpriseShell>
-      <Suspense fallback={<RouteLoadingFallback />}>
-        <Routes>
-          <Route path="/" element={<CommandCentrePage />} />
-          <Route path="/analytics" element={<AnalyticsWorkspacePage />} />
-          <Route path="/organization" element={<OrganizationPage />} />
-          <Route path="/crm" element={<CrmPage />} />
-          <Route path="/fleet" element={<FleetPage />} />
-          <Route path="/rentals" element={<RentalsPage />} />
-          <Route path="/finance" element={<FinancePage />} />
-          <Route path="/workshop" element={<WorkshopPage />} />
-          <Route path="/procurement" element={<ProcurementPage />} />
-          <Route path="/hr" element={<HrCompliancePage />} />
-          <Route path="/identity" element={<IdentityPage />} />
-          <Route path="/documents" element={<DocumentsPage />} />
-          <Route path="/automation" element={<AutomationPage />} />
-          <Route path="/ai-agents" element={<AiAgentsPage />} />
-          <Route path="/audit" element={<AuditTrailPage />} />
-          <Route path="/module/:moduleId" element={<PlannedModulePage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-    </EnterpriseShell>
+    <BackendWakeupGate>
+      <EnterpriseShell>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route path="/" element={<CommandCentrePage />} />
+            <Route path="/admin/login" element={<Navigate to="/" replace />} />
+            <Route path="/customer/login" element={<Navigate to="/" replace />} />
+            <Route path="/analytics" element={<AnalyticsWorkspacePage />} />
+            <Route path="/organization" element={<OrganizationPage />} />
+            <Route path="/crm" element={<CrmPage />} />
+            <Route path="/fleet" element={<FleetPage />} />
+            <Route path="/rentals" element={<RentalsPage />} />
+            <Route path="/finance" element={<FinancePage />} />
+            <Route path="/workshop" element={<WorkshopPage />} />
+            <Route path="/procurement" element={<ProcurementPage />} />
+            <Route path="/hr" element={<HrCompliancePage />} />
+            <Route path="/identity" element={<IdentityPage />} />
+            <Route path="/documents" element={<DocumentsPage />} />
+            <Route path="/automation" element={<AutomationPage />} />
+            <Route path="/ai-agents" element={<AiAgentsPage />} />
+            <Route path="/audit" element={<AuditTrailPage />} />
+            <Route path="/module/:moduleId" element={<PlannedModulePage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </EnterpriseShell>
+    </BackendWakeupGate>
   );
 }
 
@@ -130,15 +145,13 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <BackendWakeupGate>
-          <AuthProvider>
-            <ToastProvider>
-              <HashRouter>
-                <ProtectedRoutes />
-              </HashRouter>
-            </ToastProvider>
-          </AuthProvider>
-        </BackendWakeupGate>
+        <AuthProvider>
+          <ToastProvider>
+            <HashRouter>
+              <ProtectedRoutes />
+            </HashRouter>
+          </ToastProvider>
+        </AuthProvider>
       </LanguageProvider>
     </QueryClientProvider>
   );

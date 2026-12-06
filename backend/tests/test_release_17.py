@@ -12,7 +12,7 @@ from tests.conftest import login_and_get_headers
 async def test_release_17_seed_idempotency_and_health_version(client: AsyncClient, db_session: AsyncSession):
     live = await client.get("/api/v1/health/live")
     assert live.status_code == 200
-    assert live.json()["version"] == "1.8.0"
+    assert live.json()["version"] == "2.1.0"
 
     first = await seed_demo_uae_records(db_session)
     assert first["customers_added"] >= 1

@@ -3,7 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MOBILITYOS UAE | Enterprise Automotive ERP, CRM & AI Operations</title>
+    <title>MOBILITYOS UAE | UAE Fleet Rentals, Enterprise ERP & AI Operations</title>
+    <meta
+      name="description"
+      content="Multi-company UAE automotive ERP, fleet rentals, 5% UAE VAT finance, WPS HR compliance, bilingual Arabic/English OCR, and LangGraph AI operations."
+    />
+    <meta name="theme-color" content="#080d1a" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:title" content="MOBILITYOS UAE | Fleet Rentals, Automotive ERP & AI Operations" />
+    <meta
+      property="og:description"
+      content="Explore live UAE rental cars, multi-company RBAC, 5% VAT invoicing, WPS compliance, and bilingual EN/AR workflows."
+    />
+    <meta property="og:image" content="__SITE_URL__/og.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="MOBILITYOS UAE | Fleet Rentals, Automotive ERP & AI Operations" />
+    <meta
+      name="twitter:description"
+      content="Live UAE fleet rental catalog, executive command centre, Arabic/English OCR, and AI operations console."
+    />
+    <meta name="twitter:image" content="__SITE_URL__/og.png" />
+
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -16,6 +42,22 @@
         if (savedLang === "ar") {
           document.documentElement.lang = "ar";
           document.documentElement.dir = "rtl";
+        }
+      } catch (e) {}
+      try {
+        var apiBase = "__API_BASE_URL__".replace(/\/+$/, "");
+        if (apiBase && apiBase.indexOf("__") !== 0 && typeof fetch === "function") {
+          window.__MOBILITYOS_WARMUP_STARTED_AT__ = Date.now();
+          window.__MOBILITYOS_WARMUP__ = fetch(apiBase + "/health/live", {
+            method: "GET",
+            cache: "no-store",
+          })
+            .then(function (r) {
+              return Boolean(r && r.ok);
+            })
+            .catch(function () {
+              return false;
+            });
         }
       } catch (e) {}
     </script>

@@ -291,7 +291,7 @@ export function FleetPage() {
               const weekly = Number(v.weekly_rate_aed ?? Number(v.daily_rate_aed) * 6);
               return (
                 <div key={v.id} className="rounded-xl border border-slate-800 bg-navy-950/70 p-4 space-y-3">
-                  <VehicleIllustration category={v.category} colour={v.colour} plateNumber={v.plate_number} />
+                  <VehicleIllustration category={v.category} colour={v.colour} plateNumber={v.plate_number} model={v.model} />
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="text-sm font-bold text-white">

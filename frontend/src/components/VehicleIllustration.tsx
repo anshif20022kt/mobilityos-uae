@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 
 export type CanonicalCategory = "suv" | "sedan" | "pickup" | "van" | "hatchback" | "luxury" | "ev";
 
@@ -6,7 +6,16 @@ interface VehicleIllustrationProps {
   category?: string;
   colour?: string | null;
   plateNumber?: string;
+  model?: string;
+  slug?: string;
   className?: string;
+}
+
+export function slugifyCarModel(model: string): string {
+  return model
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 }
 
 const COLOUR_PALETTE: Array<[string, string, string]> = [
@@ -53,11 +62,21 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
   category,
   colour,
   plateNumber,
+  model,
+  slug,
   className = "",
 }) => {
   const cat = resolveCanonical(category);
   const paint = resolvePaint(colour);
   const emiratePrefix = plateNumber ? plateNumber.split("-")[0] : "UAE";
+  const resolvedSlug = slug || (model ? slugifyCarModel(model) : "");
+  const baseUrl = import.meta.env.BASE_URL || "/";
+  const candidates = resolvedSlug
+    ? [`${baseUrl}cars/${resolvedSlug}.webp`, `${baseUrl}cars/${resolvedSlug}.jpg`]
+    : [];
+  const [candidateIdx, setCandidateIdx] = useState(0);
+  const [photoLoaded, setPhotoLoaded] = useState(false);
+  const photoSrc = candidateIdx < candidates.length ? candidates[candidateIdx] : null;
 
   return (
     <div className={`relative overflow-hidden rounded-xl border border-slate-800 bg-gradient-to-br from-navy-950 via-navy-900 to-slate-900 p-3 ${className}`}>
@@ -74,11 +93,28 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
         )}
       </div>
 
+      <div className="relative h-24 w-full">
+        {photoSrc && (
+          <img
+            src={photoSrc}
+            alt={model ? `${model} vehicle photo` : `${cat} vehicle photo`}
+            loading="lazy"
+            onLoad={() => setPhotoLoaded(true)}
+            onError={() => {
+              setPhotoLoaded(false);
+              setCandidateIdx((prev) => prev + 1);
+            }}
+            className={`absolute inset-0 h-24 w-full rounded-lg object-cover transition-opacity duration-200 ${
+              photoLoaded ? "opacity-100" : "opacity-0 pointer-events-none"
+            }`}
+          />
+        )}
+
       <svg
         viewBox="0 0 260 105"
         role="img"
         aria-label={`${category ?? "vehicle"} illustration`}
-        className="w-full h-24 drop-shadow-[0_8px_10px_rgba(0,0,0,0.5)]"
+        className={`w-full h-24 drop-shadow-[0_8px_10px_rgba(0,0,0,0.5)] ${photoLoaded ? "opacity-0" : "opacity-100"}`}
       >
         <defs>
           <linearGradient id={`body-${cat}-${paint.body.replace("#", "")}`} x1="0" y1="0" x2="1" y2="1">
@@ -179,6 +215,7 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
           </g>
         ))}
       </svg>
+      </div>
     </div>
   );
 };

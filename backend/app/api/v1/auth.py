@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
+from app.core.demo_guard import SEEDED_DEMO_EMAILS
 from app.core.exceptions import AppError
 from app.core.security import (
     create_access_token,
@@ -23,6 +24,7 @@ from app.schemas.auth import (
     AccessibleBranchSummary,
     AccessibleCompanySummary,
     CurrentUserResponse,
+    DemoLoginRequest,
     LoginRequest,
     LogoutRequest,
     RefreshRequest,
@@ -33,34 +35,16 @@ from app.services.audit_service import record_audit_event
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-@router.post("/login", response_model=TokenResponse, summary="Authenticate user and issue JWT tokens")
-async def login(
-    payload: LoginRequest,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
+async def _issue_user_tokens(
+    db: AsyncSession,
+    user: User,
+    *,
+    ip_address: str | None,
+    user_agent: str | None,
+    audit_action: str,
+    audit_meta: dict | None = None,
 ) -> TokenResponse:
     settings = get_settings()
-    ip_address = request.client.host if request.client else None
-    user_agent = request.headers.get("user-agent")
-
-    user = await db.scalar(select(User).where(User.email == payload.email.lower()))
-    if user is None or not verify_password(payload.password, user.hashed_password):
-        await record_audit_event(
-            db,
-            action="auth:login_failed",
-            resource_type="user",
-            actor_email=payload.email.lower(),
-            status="failed",
-            ip_address=ip_address,
-            user_agent=user_agent,
-        )
-        await db.commit()
-        raise AppError(
-            code="INVALID_CREDENTIALS",
-            message="Incorrect email or password.",
-            status_code=status.HTTP_401_UNAUTHORIZED,
-        )
-
     if not user.is_active:
         raise AppError(
             code="ACCOUNT_DISABLED",
@@ -88,12 +72,13 @@ async def login(
 
     await record_audit_event(
         db,
-        action="auth:login_success",
+        action=audit_action,
         resource_type="user",
         resource_id=user.id,
         actor_user_id=user.id,
         actor_email=user.email,
         company_id=active_company_id,
+        after_state=audit_meta,
         ip_address=ip_address,
         user_agent=user_agent,
     )
@@ -103,6 +88,122 @@ async def login(
         access_token=access_token,
         refresh_token=refresh_token,
         expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+
+
+@router.post("/login", response_model=TokenResponse, summary="Authenticate user and issue JWT tokens")
+async def login(
+    payload: LoginRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    ip_address = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+
+    user = await db.scalar(select(User).where(User.email == payload.email.lower()))
+    if user is None or not verify_password(payload.password, user.hashed_password):
+        await record_audit_event(
+            db,
+            action="auth:login_failed",
+            resource_type="user",
+            actor_email=payload.email.lower(),
+            status="failed",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        await db.commit()
+        raise AppError(
+            code="INVALID_CREDENTIALS",
+            message="Incorrect email or password.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    return await _issue_user_tokens(
+        db,
+        user,
+        ip_address=ip_address,
+        user_agent=user_agent,
+        audit_action="auth:login_success",
+    )
+
+
+@router.post(
+    "/demo-login",
+    response_model=TokenResponse,
+    summary="Passwordless one-click login restricted to DEMO_MODE=true and the 5 seeded demo accounts",
+)
+async def demo_login(
+    payload: DemoLoginRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    settings = get_settings()
+    ip_address = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    target_email = payload.email.lower().strip()
+
+    if not settings.DEMO_MODE:
+        await record_audit_event(
+            db,
+            action="auth:demo_login_denied",
+            resource_type="user",
+            actor_email=target_email,
+            status="denied",
+            after_state={"reason": "demo_mode_disabled"},
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        await db.commit()
+        raise AppError(
+            code="DEMO_MODE_DISABLED",
+            message="One-click demo sign-in is disabled unless DEMO_MODE is enabled.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    if target_email not in SEEDED_DEMO_EMAILS:
+        await record_audit_event(
+            db,
+            action="auth:demo_login_failed",
+            resource_type="user",
+            actor_email=target_email,
+            status="failed",
+            after_state={"reason": "non_demo_account"},
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        await db.commit()
+        raise AppError(
+            code="DEMO_ACCOUNT_NOT_ALLOWED",
+            message="One-click demo sign-in is restricted to the 5 seeded demo accounts.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    user = await db.scalar(select(User).where(User.email == target_email))
+    if user is None:
+        await record_audit_event(
+            db,
+            action="auth:demo_login_failed",
+            resource_type="user",
+            actor_email=target_email,
+            status="failed",
+            after_state={"reason": "demo_user_not_seeded"},
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        await db.commit()
+        raise AppError(
+            code="INVALID_CREDENTIALS",
+            message="Seeded demo account was not found in database.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    return await _issue_user_tokens(
+        db,
+        user,
+        ip_address=ip_address,
+        user_agent=user_agent,
+        audit_action="auth:demo_login_success",
+        audit_meta={"method": "demo_login"},
     )
 
 

@@ -353,6 +353,7 @@ export const AvailableCarsTab: React.FC<AvailableCarsTabProps> = ({
                   category={v.canonical_category}
                   colour={v.colour}
                   plateNumber={v.plate_number}
+                  model={v.model}
                 />
 
                 <div className="flex items-start justify-between gap-2">

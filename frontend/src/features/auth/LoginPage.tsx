@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
-import { Building2, KeyRound, Lock, ShieldCheck } from "lucide-react";
+import React, { useState } from "react";
+import { ArrowLeft, Building2, KeyRound, Loader2, Lock, ShieldCheck } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
 import { LanguageToggleButton } from "../../components/ShellWidgets";
-import { ApiError, apiRequest } from "../../lib/api";
+import { ApiError } from "../../lib/api";
+import { useBackendWarmup } from "../../lib/backendWarmup";
 
 const DEMO_PERSONAS = [
   {
@@ -11,72 +13,78 @@ const DEMO_PERSONAS = [
     label: "Group CEO (Superadmin)",
     scope: "All 3 Companies • 7 Branches (5 Emirates)",
     email: "tariq.almaktoum@alnoor.ae",
-    password: "Group123!",
   },
   {
     key: "finance",
     label: "Group Finance Controller",
     scope: "ANPM & ANFL • All Branches",
     email: "nadia.hassan@alnoor.ae",
-    password: "Finance123!",
   },
   {
     key: "dxb",
     label: "Dubai Branch Manager",
     scope: "ANPM • Strictly DXB-HQ Only",
     email: "khalid.alnuaimi@alnoor.ae",
-    password: "Dubai123!",
   },
   {
     key: "north",
     label: "Northern Emirates Supervisor",
     scope: "ANAT • Sharjah & Ajman Only",
     email: "reem.almansoori@alnoor.ae",
-    password: "Sharjah123!",
   },
   {
     key: "auditor",
     label: "Compliance Auditor (Read-Only)",
     scope: "ANPM & ANFL • Audit Trail Access",
     email: "omar.alketbi@alnoor.ae",
-    password: "Audit123!",
   },
 ];
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, demoLogin } = useAuth();
   const { t, isRtl } = useLanguage();
+  const navigate = useNavigate();
+  const { serverStatus, publicConfig, ensureServerAwake } = useBackendWarmup();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [appEnv, setAppEnv] = useState<string | null>(null);
   const [quickSigningEmail, setQuickSigningEmail] = useState<string | null>(null);
+  const [wakingSeconds, setWakingSeconds] = useState<number | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    apiRequest<{ environment?: string }>("/health/live")
-      .then((res) => {
-        if (active) setAppEnv(res.environment ?? null);
-      })
-      .catch(() => {
-        if (active) setAppEnv(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const showQuickDemoButtons =
+    publicConfig !== null
+      ? publicConfig.demo_mode ||
+        publicConfig.environment === "development" ||
+        publicConfig.environment === "demo"
+      : import.meta.env.DEV;
 
-  const showQuickDemoButtons = appEnv === "development" || appEnv === "demo";
+  const waitForReadyBeforeAuth = async (): Promise<boolean> => {
+    if (serverStatus === "ready") return true;
+    setWakingSeconds(0);
+    const awake = await ensureServerAwake({
+      maxWaitMs: 90_000,
+      retryMs: 2_500,
+      onWaiting: (elapsed) => setWakingSeconds(elapsed),
+    });
+    setWakingSeconds(null);
+    return awake;
+  };
 
-  const handleQuickDemoLogin = async (demoEmail: string, demoPassword: string) => {
+  const handleQuickDemoLogin = async (demoEmail: string) => {
     setEmail(demoEmail);
-    setPassword(demoPassword);
     setError(null);
     setQuickSigningEmail(demoEmail);
     setSubmitting(true);
     try {
-      await login(demoEmail, demoPassword);
+      const awake = await waitForReadyBeforeAuth();
+      if (!awake) {
+        setError(t("login.wakeFailed"));
+        return;
+      }
+      await demoLogin(demoEmail);
+      navigate("/", { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -86,6 +94,7 @@ export function LoginPage() {
     } finally {
       setSubmitting(false);
       setQuickSigningEmail(null);
+      setWakingSeconds(null);
     }
   };
 
@@ -94,7 +103,13 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
+      const awake = await waitForReadyBeforeAuth();
+      if (!awake) {
+        setError(t("login.wakeFailed"));
+        return;
+      }
       await login(email.trim(), password);
+      navigate("/", { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -103,6 +118,7 @@ export function LoginPage() {
       }
     } finally {
       setSubmitting(false);
+      setWakingSeconds(null);
     }
   };
 
@@ -128,7 +144,27 @@ export function LoginPage() {
             <LanguageToggleButton />
           </div>
 
-          <div className="mt-12 max-w-lg">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-gold-400"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+              {t("login.backToLanding")}
+            </button>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${
+                serverStatus === "ready"
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                  : "border-amber-500/35 bg-amber-500/10 text-amber-300"
+              }`}
+            >
+              {serverStatus === "ready" ? t("landing.serverReady") : t("landing.serverWaking")}
+            </span>
+          </div>
+
+          <div className="mt-10 max-w-lg">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-500/30 bg-gold-500/10 px-3 py-1 text-[11px] font-medium text-gold-400">
               <ShieldCheck className="h-3.5 w-3.5" />
               {t("login.securityBadge")}
@@ -160,6 +196,22 @@ export function LoginPage() {
           <div className="rounded-2xl border border-slate-800 bg-navy-900/80 p-7 shadow-2xl">
             <h3 className="text-lg font-semibold text-white">{t("login.formTitle")}</h3>
             <p className="mt-1 text-xs text-slate-400">{t("login.formSubtitle")}</p>
+
+            {wakingSeconds !== null && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 flex items-center gap-2.5"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-gold-400 shrink-0" />
+                <div>
+                  <div className="font-semibold">{t("login.wakingInline")}</div>
+                  <div className="text-[11px] text-amber-300/80">
+                    {t("login.wakeRetryElapsed", { seconds: wakingSeconds })}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {error && (
               <div className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
@@ -206,13 +258,13 @@ export function LoginPage() {
             </form>
           </div>
 
-          {/* Seeded Quick-Login Helpers (shown only in development or demo environment) */}
+          {/* Seeded Demo Accounts (shown when public config demo_mode is true or in development build) */}
           {showQuickDemoButtons && (
             <div className="rounded-xl border border-slate-800/80 bg-navy-900/50 p-4">
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-300 mb-2.5">
                 <span className="flex items-center gap-2">
                   <KeyRound className="h-3.5 w-3.5 text-gold-400" />
-                  {t("login.quickDemoTitle", { env: appEnv ?? "" })}
+                  {t("login.quickDemoTitle")}
                 </span>
                 <span className="text-[10px] font-mono text-slate-500">{t("login.oneClick")}</span>
               </div>
@@ -224,7 +276,7 @@ export function LoginPage() {
                       key={p.email}
                       type="button"
                       disabled={submitting}
-                      onClick={() => void handleQuickDemoLogin(p.email, p.password)}
+                      onClick={() => void handleQuickDemoLogin(p.email)}
                       className="w-full text-start rounded-lg border border-slate-800 bg-navy-950/70 hover:border-gold-500/40 px-3 py-2 transition-colors flex items-center justify-between gap-2 disabled:opacity-60"
                     >
                       <div>
@@ -244,6 +296,8 @@ export function LoginPage() {
               </div>
             </div>
           )}
+
+          <p className="text-center text-[11px] text-slate-500">{t("landing.synthDisclaimer")}</p>
         </div>
       </div>
     </div>

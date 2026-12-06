@@ -10,6 +10,7 @@ import { LoginPage } from "../auth/LoginPage";
 import { CommandCentrePage } from "../dashboard/CommandCentrePage";
 
 const mockLogin = vi.fn().mockResolvedValue(undefined);
+const mockDemoLogin = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("../../app/AuthContext", () => ({
   useAuth: () => ({
@@ -28,6 +29,7 @@ vi.mock("../../app/AuthContext", () => ({
     switchBranch: vi.fn(),
     logout: vi.fn(),
     login: mockLogin,
+    demoLogin: mockDemoLogin,
     hasPermission: () => true,
   }),
 }));
@@ -53,52 +55,77 @@ describe("Release 1.8 Features", () => {
       window.localStorage.clear();
     }
     mockLogin.mockClear();
+    mockDemoLogin.mockClear();
   });
 
   it("shows 5 role-labeled quick-login buttons in development/demo and hides them in production", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ status: "ok", version: "1.8.0", environment: "development" }), { status: 200 }),
-      ),
+      vi.fn().mockImplementation((input: string) => {
+        if (input.includes("/public/config")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ version: "2.1.0", demo_mode: true, environment: "development", features: { customer_portal: false } }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: "ok", version: "2.1.0", environment: "development" }), { status: 200 }),
+        );
+      }),
     );
 
     const { unmount } = render(
-      <LanguageProvider>
-        <LoginPage />
-      </LanguageProvider>,
+      <MemoryRouter>
+        <LanguageProvider>
+          <LoginPage />
+        </LanguageProvider>
+      </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Quick Demo Login \(development\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Demo accounts, one-click sign in/i)).toBeInTheDocument();
       expect(screen.getByText(/Group CEO \(Superadmin\)/i)).toBeInTheDocument();
       expect(screen.getByText(/Compliance Auditor \(Read-Only\)/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getAllByRole("button", { name: /Quick Login/i })[0]);
     await waitFor(() => {
-      expect(mockLogin).toHaveBeenCalledWith("tariq.almaktoum@alnoor.ae", "Group123!");
+      expect(mockDemoLogin).toHaveBeenCalledWith("tariq.almaktoum@alnoor.ae");
     });
     unmount();
 
-    // Production hides demo buttons completely
+    // Production hides demo buttons completely when demo_mode=false
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ status: "ok", version: "1.8.0", environment: "production" }), { status: 200 }),
-      ),
+      vi.fn().mockImplementation((input: string) => {
+        if (input.includes("/public/config")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ version: "2.1.0", demo_mode: false, environment: "production", features: { customer_portal: false } }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: "ok", version: "2.1.0", environment: "production" }), { status: 200 }),
+        );
+      }),
     );
 
     render(
-      <LanguageProvider>
-        <LoginPage />
-      </LanguageProvider>,
+      <MemoryRouter>
+        <LanguageProvider>
+          <LoginPage />
+        </LanguageProvider>
+      </MemoryRouter>,
     );
 
     await waitFor(() => {
       expect(screen.getByText("Sign in to Operations Console")).toBeInTheDocument();
+      expect(screen.queryByText(/Demo accounts, one-click sign in/i)).not.toBeInTheDocument();
     });
-    expect(screen.queryByText(/Quick Demo Login/i)).not.toBeInTheDocument();
   });
 
   it("toggles English/Arabic language and applies RTL layout to navigation and Dashboard", async () => {

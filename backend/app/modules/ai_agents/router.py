@@ -8,13 +8,8 @@ from typing import Any, TypedDict
 from uuid import UUID
 
 import httpx
-import numpy as np
 from fastapi import APIRouter, Depends, status
-from langgraph.graph import END, StateGraph
 from pydantic import BaseModel, Field
-from sklearn.cluster import KMeans
-from sklearn.ensemble import IsolationForest, RandomForestClassifier
-from sklearn.linear_model import Ridge
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -131,6 +126,8 @@ async def _retrieve_rag(
     ).all()
     if not chunks:
         return []
+
+    import numpy as np
 
     q_vec = np.asarray(compute_text_embedding(query), dtype=float)
     scored: list[tuple[float, AiKnowledgeChunk]] = []
@@ -412,6 +409,8 @@ async def invoke_agent(
     )
 
     # Execute LangGraph StateGraph orchestration
+    from langgraph.graph import END, StateGraph
+
     async def node_synthesize(state: AgentState) -> dict[str, Any]:
         return await _synthesize_response(state)
 
@@ -505,6 +504,11 @@ async def predictive_ml_suite(
     ctx: TenantContext = Depends(require_permission("ai:read")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    import numpy as np
+    from sklearn.cluster import KMeans
+    from sklearn.ensemble import IsolationForest, RandomForestClassifier
+    from sklearn.linear_model import Ridge
+
     vehicles = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
     customers = (await db.scalars(apply_branch_scope(select(CrmCustomer), CrmCustomer, ctx))).all()
     invoices = (await db.scalars(apply_branch_scope(select(FinanceInvoice), FinanceInvoice, ctx))).all()

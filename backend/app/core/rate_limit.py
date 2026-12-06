@@ -35,7 +35,7 @@ rate_limiter = SlidingWindowRateLimiter(max_requests_per_minute=240)
 
 async def rate_limit_middleware(request: Request, call_next):
     path = request.url.path
-    if path.endswith("/health/live") or path.endswith("/health/ready"):
+    if path.endswith("/health/live") or path.endswith("/health/ready") or path.endswith("/public/config"):
         return await call_next(request)
 
     settings = get_settings()
@@ -47,12 +47,15 @@ async def rate_limit_middleware(request: Request, call_next):
     if settings.APP_ENV in ("development", "test") and override_hdr and override_hdr.isdigit():
         limit_override = int(override_hdr)
     elif getattr(settings, "DEMO_MODE", False) and request.method == "POST":
-        if path.endswith("/auth/login"):
+        if path.endswith("/auth/login") or path.endswith("/auth/demo-login"):
             scope_suffix = "demo_login"
             limit_override = 20
         elif path.endswith("/documents/upload"):
             scope_suffix = "demo_upload"
             limit_override = 15
+    elif path.endswith("/auth/demo-login") and request.method == "POST":
+        scope_suffix = "demo_login"
+        limit_override = 20
 
     key = f"{client_ip}:{scope_suffix}"
     allowed, limit, remaining = rate_limiter.check(key, limit_override=limit_override)

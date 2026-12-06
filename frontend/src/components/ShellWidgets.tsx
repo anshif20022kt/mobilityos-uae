@@ -50,11 +50,17 @@ export function ReleaseVersionBadge() {
   const { t } = useLanguage();
   const { data } = useQuery({
     queryKey: ["health-live-version"],
-    queryFn: () => apiRequest<{ version?: string; environment?: string }>("/health/live"),
+    queryFn: async () => {
+      try {
+        return await apiRequest<{ version?: string; environment?: string }>("/public/config");
+      } catch {
+        return apiRequest<{ version?: string; environment?: string }>("/health/live");
+      }
+    },
     staleTime: 5 * 60 * 1000,
   });
 
-  const version = data?.version ?? "1.8.0";
+  const version = data?.version ?? "2.1.0";
 
   return (
     <div className="flex items-center gap-2">

@@ -158,6 +158,7 @@ export const CarDetailDrawer: React.FC<CarDetailDrawerProps> = ({
           category={vehicle.canonical_category}
           colour={vehicle.colour}
           plateNumber={vehicle.plate_number}
+          model={vehicle.model}
         />
 
         {vehicle.unavailable_reason && (

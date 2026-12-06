@@ -67,11 +67,12 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "MOBILITYOS UAE"
-    APP_VERSION: str = "1.8.0"
+    APP_VERSION: str = "2.1.0"
     APP_ENV: Literal["development", "demo", "test", "staging", "production"] = "development"
     DEBUG: bool = True
     DEMO_MODE: bool = False
     SEED_DEMO: bool = False
+    CUSTOMER_PORTAL_ENABLED: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str = (

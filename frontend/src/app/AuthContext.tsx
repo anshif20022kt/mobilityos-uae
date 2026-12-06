@@ -9,6 +9,7 @@ interface AuthContextValue {
   branchId: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  demoLogin: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   switchCompany: (nextCompanyId: string) => void;
   switchBranch: (nextBranchId: string | null) => void;
@@ -90,11 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [accessToken, companyId, branchId, fetchMe]);
 
-  const login = async (email: string, password: string) => {
-    const tokens = await apiRequest<TokenResponse>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
+  const applyTokens = (tokens: TokenResponse) => {
     localStorage.setItem(STORAGE_KEYS.ACCESS, tokens.access_token);
     localStorage.setItem(STORAGE_KEYS.REFRESH, tokens.refresh_token);
     localStorage.removeItem(STORAGE_KEYS.COMPANY);
@@ -104,6 +101,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setRefreshToken(tokens.refresh_token);
     setAccessToken(tokens.access_token);
     setIsLoading(true);
+  };
+
+  const login = async (email: string, password: string) => {
+    const tokens = await apiRequest<TokenResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    applyTokens(tokens);
+  };
+
+  const demoLogin = async (email: string) => {
+    const tokens = await apiRequest<TokenResponse>("/auth/demo-login", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+    applyTokens(tokens);
   };
 
   const logout = async () => {
@@ -157,6 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         branchId,
         isLoading,
         login,
+        demoLogin,
         logout,
         switchCompany,
         switchBranch,

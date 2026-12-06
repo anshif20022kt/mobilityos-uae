@@ -7,6 +7,7 @@ from app.api.v1 import (
     dashboard,
     health,
     organization,
+    public,
     security,
     users,
     workspace,
@@ -25,6 +26,7 @@ from app.modules.orchestration.router import router as orchestration_router
 
 api_router = APIRouter()
 api_router.include_router(health.router)
+api_router.include_router(public.router)
 api_router.include_router(auth.router)
 api_router.include_router(security.router)
 api_router.include_router(admin.router)

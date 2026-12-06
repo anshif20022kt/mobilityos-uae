@@ -1,11 +1,6 @@
 import math
 from typing import Any
 
-import numpy as np
-from scipy import stats
-from sklearn.ensemble import IsolationForest, RandomForestClassifier
-from sklearn.linear_model import Ridge
-
 from app.modules.analytics.schemas.analytics import (
     AnomalyPoint,
     DescriptiveStatRow,
@@ -30,6 +25,9 @@ def compute_descriptive_stats(values: list[float], variable: str) -> Descriptive
             max_val=0.0,
             skewness=0.0,
         )
+
+    import numpy as np
+    from scipy import stats
 
     arr = np.asarray(values, dtype=float)
     q25 = float(np.percentile(arr, 25))
@@ -59,6 +57,8 @@ def compute_correlation_matrix(variables: dict[str, list[float]]) -> list[dict[s
     if not names:
         return []
 
+    import numpy as np
+
     matrix_rows: list[dict[str, Any]] = []
     for row_name in names:
         row_dict: dict[str, Any] = {"variable": row_name}
@@ -83,6 +83,9 @@ def compute_linear_regression(
     x_name: str,
     y_name: str,
 ) -> RegressionSummary:
+    import numpy as np
+    from scipy import stats
+
     if len(x_vals) < 2 or np.std(x_vals) < 1e-12:
         points = [
             {
@@ -148,6 +151,8 @@ def compute_moving_averages(
     if not values:
         return []
 
+    import numpy as np
+
     alpha = 2.0 / (window + 1)
     ema = float(values[0])
     result: list[dict[str, Any]] = []
@@ -173,6 +178,8 @@ def compute_time_series_decomposition(
 ) -> list[dict[str, Any]]:
     if not values:
         return []
+    import numpy as np
+
     n = len(values)
     arr = np.asarray(values, dtype=float)
     half = window // 2
@@ -235,6 +242,9 @@ def compute_pareto_analysis(labels: list[str], values: list[float]) -> list[Pare
 def detect_anomalies(labels: list[str], values: list[float]) -> list[AnomalyPoint]:
     if not values:
         return []
+    import numpy as np
+    from sklearn.ensemble import IsolationForest
+
     arr = np.asarray(values, dtype=float)
     mean_v = float(np.mean(arr))
     std_v = float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0
@@ -280,6 +290,9 @@ def forecast_series_sklearn(
     n = len(historical_values)
     if n < 3:
         return []
+
+    import numpy as np
+    from sklearn.linear_model import Ridge
 
     def _features(idx: int) -> list[float]:
         return [
@@ -336,6 +349,9 @@ def score_risk_with_sklearn(
 ) -> list[float]:
     if not target_features:
         return []
+    import numpy as np
+    from sklearn.ensemble import RandomForestClassifier
+
     clf = RandomForestClassifier(n_estimators=60, max_depth=4, random_state=42)
     clf.fit(np.asarray(training_features, dtype=float), np.asarray(training_labels, dtype=int))
     probs = clf.predict_proba(np.asarray(target_features, dtype=float))
