@@ -5,6 +5,7 @@ import {
   Building2,
   Car,
   CheckCircle2,
+  Inbox,
   MapPin,
   ShieldAlert,
   ShieldCheck,
@@ -129,6 +130,17 @@ export function CommandCentrePage() {
       accent: "text-gold-400",
       route: "/rentals?tab=available",
     },
+    {
+      label: t("dash.kpi.openEnquiries"),
+      value: <bdi dir="ltr">{data.open_enquiries_count ?? 0}</bdi>,
+      sub:
+        data.avg_enquiry_response_hours != null
+          ? t("dash.kpi.openEnquiriesSub", { hours: `${data.avg_enquiry_response_hours}h` })
+          : t("dash.kpi.openEnquiriesPending"),
+      icon: Inbox,
+      accent: (data.open_enquiries_count ?? 0) > 0 ? "text-sky-400" : "text-emerald-400",
+      route: "/customer-desk",
+    },
   ];
 
   return (
@@ -161,7 +173,7 @@ export function CommandCentrePage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (

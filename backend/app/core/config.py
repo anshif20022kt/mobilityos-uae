@@ -72,7 +72,10 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     DEMO_MODE: bool = False
     SEED_DEMO: bool = False
-    CUSTOMER_PORTAL_ENABLED: bool = False
+    CUSTOMER_PORTAL_ENABLED: bool = True
+    DEMO_RESET_TOKEN: str | None = None
+    PORTAL_WHATSAPP_NUMBER: str = "971500000000"
+    ASSISTANT_LLM: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str = (

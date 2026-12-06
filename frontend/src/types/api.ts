@@ -88,6 +88,8 @@ export interface DashboardSummary {
   total_audit_events: number;
   available_vehicles_now: number;
   total_vehicles_in_scope: number;
+  open_enquiries_count: number;
+  avg_enquiry_response_hours: number | null;
   emirate_distribution: EmiratePresenceItem[];
   modules: PlatformModuleStatus[];
   recent_audit_events: RecentAuditSummary[];
@@ -266,4 +268,154 @@ export interface VehicleAvailabilityCalendarResponse {
   start_date: string;
   end_date: string;
   days: CalendarDayEntry[];
+}
+
+export interface PortalCustomer {
+  id: string;
+  email: string;
+  name: string | null;
+  created_at: string;
+  last_login_at: string;
+}
+
+export interface PortalQuoteBreakdownItem {
+  code: string;
+  label_en: string;
+  label_ar: string;
+  daily_rate_aed: string;
+  total_aed: string;
+}
+
+export interface PortalQuote {
+  days: number;
+  daily_rate_aed: string;
+  weekly_rate_aed: string;
+  monthly_rate_aed: string;
+  base_subtotal_aed: string;
+  add_ons_subtotal_aed: string;
+  add_ons_breakdown: PortalQuoteBreakdownItem[];
+  subtotal_aed: string;
+  vat_rate_pct: string;
+  vat_amount_aed: string;
+  total_aed: string;
+  deposit_aed: string;
+  mileage_limit_km_per_day: number;
+}
+
+export interface PortalCarItem {
+  id: string;
+  slug: string;
+  company_id: string;
+  company_code: string;
+  branch_id: string;
+  branch_code: string;
+  branch_name: string;
+  branch_emirate: string;
+  plate_number: string;
+  make: string;
+  model: string;
+  year: number;
+  category: string;
+  canonical_category: "suv" | "sedan" | "pickup" | "van" | "hatchback" | "luxury" | "ev";
+  daily_rate_aed: string;
+  weekly_rate_aed: string;
+  monthly_rate_aed: string;
+  deposit_aed: string;
+  seats: number;
+  transmission: string;
+  fuel_type: string;
+  colour: string;
+  features: string[];
+  mileage_limit_km_per_day: number;
+  availability_state: "available" | "rented_until" | "in_workshop" | "not_rentable";
+  unavailable_reason: string | null;
+  next_available_date: string | null;
+  quote: PortalQuote | null;
+}
+
+export interface PortalServiceItem {
+  id: string;
+  code: string;
+  name_en: string;
+  name_ar: string;
+  category: string;
+  description_en: string;
+  description_ar: string;
+  indicative_price_aed: number;
+  duration_minutes: number;
+}
+
+export interface PortalEnquiryEvent {
+  id: string;
+  actor_type: string;
+  actor_label: string;
+  event_type: string;
+  status_from: string | null;
+  status_to: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface PortalEnquiry {
+  id: string;
+  reference_code: string;
+  customer_id: string;
+  customer_email: string | null;
+  customer_name: string | null;
+  enquiry_type: "rental" | "service" | "general";
+  status: "submitted" | "under_review" | "approved" | "declined" | "completed";
+  company_id: string;
+  branch_id: string;
+  branch_code: string | null;
+  branch_name: string | null;
+  vehicle_id: string | null;
+  vehicle_label: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  add_ons: string[] | null;
+  quote_snapshot: Record<string, unknown> | null;
+  service_type: string | null;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  vehicle_year: number | null;
+  vehicle_plate: string | null;
+  preferred_date: string | null;
+  notes: string | null;
+  admin_reply: string | null;
+  decline_reason: string | null;
+  decided_at: string | null;
+  created_contract_id: string | null;
+  created_job_card_id: string | null;
+  is_unread_admin: boolean;
+  is_unread_customer: boolean;
+  created_at: string;
+  updated_at: string;
+  events: PortalEnquiryEvent[];
+}
+
+export interface PortalGarageVehicle {
+  id: string;
+  customer_id: string;
+  make: string;
+  model: string;
+  year: number;
+  plate_number: string;
+  mulkiya_expiry: string;
+  insurance_expiry: string;
+  odometer_km: number;
+  notes: string | null;
+  mulkiya_days_remaining: number;
+  insurance_days_remaining: number;
+  created_at: string;
+}
+
+export interface PortalChatMessage {
+  id: string;
+  session_id: string;
+  role: "user" | "assistant";
+  language: string;
+  intent: string | null;
+  content: string;
+  suggested_actions: Array<{ label: string; prompt?: string; route?: string }> | null;
+  created_at: string;
 }

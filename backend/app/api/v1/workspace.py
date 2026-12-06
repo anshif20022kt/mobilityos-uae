@@ -17,6 +17,7 @@ from app.models.operations import (
     FleetVehicle,
     RentalContract,
 )
+from app.models.portal import PortalCustomer, PortalEnquiry
 from app.modules.operations.helpers import apply_branch_scope, apply_optional_branch_scope
 
 router = APIRouter(tags=["Workspace Search & Alerts"])
@@ -172,6 +173,44 @@ async def get_notifications(
     today = date.today()
     horizon_45 = today + timedelta(days=45)
     alerts: list[dict[str, Any]] = []
+
+    if ctx.has_permission("portal:read"):
+        open_enqs = (
+            await db.scalars(
+                apply_branch_scope(
+                    select(PortalEnquiry).where(
+                        PortalEnquiry.status.in_(("submitted", "under_review"))
+                    ),
+                    PortalEnquiry,
+                    ctx,
+                )
+                .order_by(desc(PortalEnquiry.created_at))
+                .limit(10)
+            )
+        ).all()
+        cust_ids = {e.customer_id for e in open_enqs}
+        cust_map = (
+            {
+                c.id: (c.name or c.email)
+                for c in (
+                    await db.scalars(select(PortalCustomer).where(PortalCustomer.id.in_(cust_ids)))
+                ).all()
+            }
+            if cust_ids
+            else {}
+        )
+        for e in open_enqs:
+            cust_label = cust_map.get(e.customer_id, "Portal Guest")
+            alerts.append(
+                {
+                    "id": f"enquiry-{e.id}",
+                    "type": "portal_enquiry",
+                    "severity": "warning" if e.is_unread_admin else "info",
+                    "title": f"New enquiry from {cust_label}",
+                    "detail": f"{e.reference_code} • {e.enquiry_type} ({e.status})",
+                    "route": f"/customer-desk?enquiry={e.id}",
+                }
+            )
 
     if ctx.has_permission("fleet:read"):
         vehicles = (

@@ -10,6 +10,7 @@ const GREEN_STATUSES = new Set([
   "ready",
   "approved",
   "available",
+  "reserved",
   "pass",
   "matched",
   "ok",
@@ -19,6 +20,8 @@ const GREEN_STATUSES = new Set([
 const BLUE_AMBER_STATUSES = new Set([
   "uploaded",
   "open",
+  "submitted",
+  "under_review",
   "in_progress",
   "pending",
   "pending_approval",
@@ -34,6 +37,7 @@ const RED_STATUSES = new Set([
   "overdue",
   "failed",
   "rejected",
+  "declined",
   "expired",
   "critical",
   "maintenance",
@@ -60,7 +64,12 @@ export function StatusBadge({
     palette = "border-emerald-500/40 bg-emerald-500/10 text-emerald-300";
     dot = "bg-emerald-400";
   } else if (BLUE_AMBER_STATUSES.has(normalized)) {
-    if (normalized === "pending" || normalized === "pending_approval" || normalized === "partial") {
+    if (
+      normalized === "pending" ||
+      normalized === "pending_approval" ||
+      normalized === "partial" ||
+      normalized === "under_review"
+    ) {
       palette = "border-amber-500/40 bg-amber-500/10 text-amber-300";
       dot = "bg-amber-400";
     } else {

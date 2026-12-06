@@ -13,6 +13,27 @@ const LandingPage = lazy(() =>
 const CustomerPortalPage = lazy(() =>
   import("./features/public/CustomerPortalPage").then((m) => ({ default: m.CustomerPortalPage })),
 );
+const CustomerLoginPage = lazy(() =>
+  import("./features/portal/CustomerLoginPage").then((m) => ({ default: m.CustomerLoginPage })),
+);
+const PortalHomePage = lazy(() =>
+  import("./features/portal/PortalHomePage").then((m) => ({ default: m.PortalHomePage })),
+);
+const PortalCarsPage = lazy(() =>
+  import("./features/portal/PortalCarsPage").then((m) => ({ default: m.PortalCarsPage })),
+);
+const PortalServicesPage = lazy(() =>
+  import("./features/portal/PortalServicesPage").then((m) => ({ default: m.PortalServicesPage })),
+);
+const PortalMaintenancePage = lazy(() =>
+  import("./features/portal/PortalMaintenancePage").then((m) => ({ default: m.PortalMaintenancePage })),
+);
+const PortalEnquiriesPage = lazy(() =>
+  import("./features/portal/PortalEnquiriesPage").then((m) => ({ default: m.PortalEnquiriesPage })),
+);
+const CustomerDeskPage = lazy(() =>
+  import("./features/customer_desk/CustomerDeskPage").then((m) => ({ default: m.CustomerDeskPage })),
+);
 const AiAgentsPage = lazy(() =>
   import("./features/ai_agents/AiAgentsPage").then((m) => ({ default: m.AiAgentsPage })),
 );
@@ -103,7 +124,13 @@ function ProtectedRoutes() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/admin/login" element={<LoginPage />} />
-          <Route path="/customer/login" element={<CustomerPortalPage />} />
+          <Route path="/customer/login" element={<CustomerLoginPage />} />
+          <Route path="/customer/preview" element={<CustomerPortalPage />} />
+          <Route path="/portal" element={<PortalHomePage />} />
+          <Route path="/portal/cars" element={<PortalCarsPage />} />
+          <Route path="/portal/services" element={<PortalServicesPage />} />
+          <Route path="/portal/maintenance" element={<PortalMaintenancePage />} />
+          <Route path="/portal/enquiries" element={<PortalEnquiriesPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
@@ -123,6 +150,7 @@ function ProtectedRoutes() {
             <Route path="/crm" element={<CrmPage />} />
             <Route path="/fleet" element={<FleetPage />} />
             <Route path="/rentals" element={<RentalsPage />} />
+            <Route path="/customer-desk" element={<CustomerDeskPage />} />
             <Route path="/finance" element={<FinancePage />} />
             <Route path="/workshop" element={<WorkshopPage />} />
             <Route path="/procurement" element={<ProcurementPage />} />

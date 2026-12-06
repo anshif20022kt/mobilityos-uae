@@ -23,6 +23,8 @@ from app.modules.operations.routers.procurement import router as procurement_rou
 from app.modules.operations.routers.rentals import router as rentals_router
 from app.modules.operations.routers.workshop import router as workshop_router
 from app.modules.orchestration.router import router as orchestration_router
+from app.modules.portal.customer_desk import customer_desk_router
+from app.modules.portal.router import portal_router
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -48,3 +50,5 @@ api_router.include_router(orchestration_router)
 api_router.include_router(ai_router)
 api_router.include_router(integrations_router)
 api_router.include_router(workspace.router)
+api_router.include_router(portal_router)
+api_router.include_router(customer_desk_router)

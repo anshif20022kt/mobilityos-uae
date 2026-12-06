@@ -6,6 +6,7 @@ import { useAuth } from "../app/AuthContext";
 import { useLanguage } from "../app/LanguageContext";
 import { apiRequest } from "../lib/api";
 import { StatusBadge } from "./StatusBadge";
+import { useToast } from "./ToastContext";
 
 interface SearchResultItem {
   category: "customer" | "vehicle" | "contract" | "invoice" | "document";
@@ -261,9 +262,11 @@ export function GlobalSearchButton() {
 export function NotificationBell() {
   const { accessToken, companyId, branchId } = useAuth();
   const { t } = useLanguage();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const seenEnquiryIdsRef = useRef<Set<string> | null>(null);
 
   const { data } = useQuery({
     queryKey: ["workspace-notifications", companyId, branchId],
@@ -272,8 +275,23 @@ export function NotificationBell() {
         tenant: { accessToken, companyId, branchId },
       }),
     enabled: Boolean(accessToken && companyId),
-    refetchInterval: 60000,
+    refetchInterval: () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? false : 15000),
   });
+
+  useEffect(() => {
+    const list = data?.items ?? [];
+    const enquiryItems = list.filter((i) => i.type === "portal_enquiry");
+    if (seenEnquiryIdsRef.current === null) {
+      seenEnquiryIdsRef.current = new Set(enquiryItems.map((i) => i.id));
+      return;
+    }
+    for (const item of enquiryItems) {
+      if (!seenEnquiryIdsRef.current.has(item.id)) {
+        seenEnquiryIdsRef.current.add(item.id);
+        showToast({ variant: "info", title: item.title, message: item.detail });
+      }
+    }
+  }, [data, showToast]);
 
   useEffect(() => {
     const onOutsideClick = (e: MouseEvent) => {

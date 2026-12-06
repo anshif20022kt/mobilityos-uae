@@ -352,5 +352,6 @@ def build_availability_calendar(
 def group_by_vehicle_id(rows: list) -> dict[UUID, list]:
     grouped: dict[UUID, list] = {}
     for row in rows:
-        grouped.setdefault(row.vehicle_id, []).append(row)
+        if row.vehicle_id is not None:
+            grouped.setdefault(row.vehicle_id, []).append(row)
     return grouped

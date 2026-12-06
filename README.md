@@ -106,3 +106,22 @@ Place captured screenshots at these paths for portfolio presentation (see [`docs
 - **Available Rental Cars Catalog & SVG Cards**: `docs/screenshots/rentals-available-cars.png`
 - **Vehicle Specs, 5% VAT Quote & 90-Day Calendar Drawer**: `docs/screenshots/car-detail-drawer.png`
 - **Arabic RTL Available Rental Cars View**: `docs/screenshots/available-cars-arabic.png`
+- **Customer Portal — Rent a Car & 5% VAT Quote**: `docs/screenshots/portal-cars.png`
+- **Customer Portal — UAE Workshop Services**: `docs/screenshots/portal-services.png`
+- **Customer Portal — Arabic RTL & Bilingual Assistant**: `docs/screenshots/portal-assistant-ar.png`
+- **Admin Customer Desk — Inbox & Transcript**: `docs/screenshots/customer-desk.png`
+
+---
+
+## Customer portal and Customer Desk
+
+MOBILITYOS UAE Release 2.2 adds a **token-isolated Customer Self-Service Portal** (`#/customer/login`, `#/portal`, `#/portal/cars`, `#/portal/services`, `#/portal/maintenance`, `#/portal/enquiries`) alongside the branch-scoped **Admin Customer Desk** (`#/customer-desk`). See [`docs/portal.md`](docs/portal.md) for the complete architecture, RBAC rules, rate limits, and automated weekly demo reset workflow.
+
+- **Separate Identity & Tokens**: Portal customers sign in via `POST /api/v1/portal/login` with `aud="mobilityos-portal"` JWTs rejected (`401`) on all internal endpoints, while internal staff JWTs are rejected (`401`) on all authenticated `/api/v1/portal/*` endpoints.
+- **Public Catalogues & Portal Bookings**: Unauthenticated `GET /api/v1/public/cars` and `GET /api/v1/public/services` expose safe fields only (`max-age=60`); authenticated customers compute live 5% UAE VAT quotes with add-ons (`gps`, `child_seat`, `extra_driver`, `full_insurance`), book workshop services with UAE plate validation, track **My Garage** Mulkiya & insurance expiry countdowns, and chat with the deterministic EN/AR assistant (`"Talk to a Human"` creates a Customer Desk enquiry with transcript).
+- **Customer Desk Approvals**: Scoped staff review enquiries in `#/customer-desk`; rental approval creates a `reserved` `RentalContract` (re-checking overlap for `409` protection), service approval creates a `scheduled` `WorkshopJobCard` (nullable `vehicle_id` for external customer cars), and `NotificationBell` polls visible tabs every 15 seconds for live `"New enquiry from ..."` alerts.
+- **Additional Backend Environment Variables** (set on Render only; no secrets in frontend build):
+  - `CUSTOMER_PORTAL_ENABLED=true`
+  - `DEMO_RESET_TOKEN` (protects `POST /api/v1/admin/demo/reset` via `X-Demo-Reset-Token`)
+  - `PORTAL_WHATSAPP_NUMBER` (e.g. `971500000000`)
+  - `ASSISTANT_LLM=false` (optional LLM enhancement flag; deterministic EN/AR engine works with zero API keys)

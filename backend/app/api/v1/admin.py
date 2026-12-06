@@ -1,15 +1,27 @@
+import hmac
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Header, status
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.tenancy import TenantContext, require_permission
+from app.db.seed import seed_database
+from app.db.seed_demo_uae import seed_demo_uae_records
 from app.db.session import get_db
 from app.models.platform_r16 import ApprovalPolicy, BackgroundJobRun, TenantConfiguration
+from app.models.portal import (
+    PortalChatMessage,
+    PortalCustomer,
+    PortalEnquiry,
+    PortalEnquiryEvent,
+    PortalGarageVehicle,
+)
 from app.services.audit_service import record_audit_event
 
 router = APIRouter(prefix="/admin", tags=["Enterprise Administration"])
@@ -227,3 +239,97 @@ async def toggle_approval_policy(
     pol.is_active = not pol.is_active
     await db.commit()
     return {"id": str(pol.id), "is_active": pol.is_active}
+
+
+@router.post("/demo/reset", summary="Prune portal data >7 days old and refresh idempotent demo seeds")
+async def reset_demo_portal_data(
+    x_demo_reset_token: str | None = Header(default=None, alias="X-Demo-Reset-Token"),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    settings = get_settings()
+    configured = settings.DEMO_RESET_TOKEN
+    if not configured:
+        raise AppError(
+            code="DEMO_RESET_NOT_CONFIGURED",
+            message="DEMO_RESET_TOKEN is not configured on this server.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    if not x_demo_reset_token or not hmac.compare_digest(x_demo_reset_token, configured):
+        await record_audit_event(
+            db,
+            action="admin:demo_reset_denied",
+            resource_type="portal",
+            actor_email="system:demo_reset",
+            status="denied",
+            after_state={"reason": "invalid_or_missing_reset_token"},
+        )
+        await db.commit()
+        raise AppError(
+            code="DEMO_RESET_DENIED",
+            message="Invalid or missing X-Demo-Reset-Token header.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    cutoff = datetime.now(UTC) - timedelta(days=7)
+
+    old_enq_ids = list(
+        (await db.scalars(select(PortalEnquiry.id).where(PortalEnquiry.created_at < cutoff))).all()
+    )
+    deleted_events = 0
+    if old_enq_ids:
+        res_ev = await db.execute(
+            delete(PortalEnquiryEvent).where(PortalEnquiryEvent.enquiry_id.in_(old_enq_ids))
+        )
+        deleted_events = res_ev.rowcount or 0
+
+    res_enq = await db.execute(delete(PortalEnquiry).where(PortalEnquiry.created_at < cutoff))
+    res_chat = await db.execute(delete(PortalChatMessage).where(PortalChatMessage.created_at < cutoff))
+    res_garage = await db.execute(delete(PortalGarageVehicle).where(PortalGarageVehicle.created_at < cutoff))
+
+    active_cust_ids = set(
+        (await db.scalars(select(PortalEnquiry.customer_id))).all()
+    ) | set(
+        (await db.scalars(select(PortalGarageVehicle.customer_id))).all()
+    ) | set(
+        (await db.scalars(select(PortalChatMessage.customer_id))).all()
+    )
+    old_cust_stmt = delete(PortalCustomer).where(PortalCustomer.last_login_at < cutoff)
+    if active_cust_ids:
+        old_cust_stmt = old_cust_stmt.where(PortalCustomer.id.notin_(active_cust_ids))
+    res_cust = await db.execute(old_cust_stmt)
+    await db.commit()
+
+    await seed_database(db)
+    uae_counts = await seed_demo_uae_records(db)
+    await db.commit()
+
+    await record_audit_event(
+        db,
+        action="admin:demo_reset",
+        resource_type="portal",
+        actor_email="system:demo_reset",
+        status="success",
+        after_state={
+            "cutoff": cutoff.isoformat(),
+            "deleted_enquiries": res_enq.rowcount or 0,
+            "deleted_events": deleted_events,
+            "deleted_chat_messages": res_chat.rowcount or 0,
+            "deleted_garage_vehicles": res_garage.rowcount or 0,
+            "deleted_portal_customers": res_cust.rowcount or 0,
+        },
+    )
+    await db.commit()
+
+    return {
+        "status": "reset_complete",
+        "cutoff": cutoff.isoformat(),
+        "deleted": {
+            "enquiries": res_enq.rowcount or 0,
+            "enquiry_events": deleted_events,
+            "chat_messages": res_chat.rowcount or 0,
+            "garage_vehicles": res_garage.rowcount or 0,
+            "portal_customers": res_cust.rowcount or 0,
+        },
+        "reseeded": uae_counts,
+    }

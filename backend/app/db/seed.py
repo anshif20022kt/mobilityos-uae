@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
 from app.db.seed_operations import seed_enterprise_operations
+from app.db.seed_portal import seed_portal_records
 from app.db.session import AsyncSessionLocal
 from app.models.identity import (
     Permission,
@@ -56,6 +57,8 @@ PERMISSIONS_CATALOG: list[tuple[str, str, str]] = [
     ("ai:execute", "ai_agents", "Invoke AI agents and generate ML predictions"),
     ("integrations:read", "integrations", "View Odoo, SAP, n8n, and provider connectors"),
     ("integrations:write", "integrations", "Test and configure external enterprise connectors"),
+    ("portal:read", "portal", "View Customer Portal enquiries and chat transcripts in Customer Desk"),
+    ("portal:manage", "portal", "Approve, decline, assign, reply to, and complete portal enquiries"),
 ]
 
 ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
@@ -110,6 +113,8 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "ai:read",
             "ai:execute",
             "integrations:read",
+            "portal:read",
+            "portal:manage",
         ],
     ),
     (
@@ -143,6 +148,7 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "ai:read",
             "ai:execute",
             "integrations:read",
+            "portal:read",
         ],
     ),
     (
@@ -171,6 +177,8 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "automation:read",
             "ai:read",
             "ai:execute",
+            "portal:read",
+            "portal:manage",
         ],
     ),
     (
@@ -221,6 +229,7 @@ ROLES_CATALOG: list[tuple[str, str, str, int, list[str]]] = [
             "automation:read",
             "ai:read",
             "integrations:read",
+            "portal:read",
         ],
     ),
 ]
@@ -553,6 +562,7 @@ async def seed_database(db: AsyncSession) -> None:
                     )
 
     await seed_enterprise_operations(db, company_map, branch_map, dept_map)
+    await seed_portal_records(db)
     await db.commit()
 
 

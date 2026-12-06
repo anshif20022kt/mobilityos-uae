@@ -129,11 +129,18 @@ export interface CohortRetentionRow {
   m4_pct: number;
 }
 
+export interface EnquiryFunnelItem {
+  stage: string;
+  count: number;
+  conversion_pct: number;
+}
+
 export interface CrmAnalyticsResponse {
   meta: AnalyticsScopeMeta;
   provenance: DataProvenance;
   kpis: KpiMetric[];
   pipeline_funnel: PipelineStageItem[];
+  enquiry_funnel?: EnquiryFunnelItem[];
   segmentation: Array<{ segment: string; accounts: number; revenue_share_pct: number }>;
   acquisition_trends: Array<{
     period: string;

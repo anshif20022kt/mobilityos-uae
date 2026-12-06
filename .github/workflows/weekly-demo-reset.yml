@@ -1,0 +1,20 @@
+name: Weekly Demo Portal Reset
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+jobs:
+  reset-demo-portal:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.DEMO_RESET_TOKEN != '' && vars.API_BASE_URL != '' }}
+    steps:
+      - name: Reset expired portal demo records & refresh seeds
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          DEMO_RESET_TOKEN: ${{ secrets.DEMO_RESET_TOKEN }}
+        run: |
+          curl -fsS -X POST "${API_BASE_URL%/}/admin/demo/reset" \
+            -H "X-Demo-Reset-Token: ${DEMO_RESET_TOKEN}" \
+            -H "Content-Type: application/json"

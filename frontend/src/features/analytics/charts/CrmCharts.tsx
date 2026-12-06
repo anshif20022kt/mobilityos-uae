@@ -131,6 +131,27 @@ export function CrmCharts({ data }: { data: CrmAnalyticsResponse }) {
         </div>
       </div>
 
+      {/* Customer Portal Enquiry Funnel */}
+      {(data.enquiry_funnel?.length ?? 0) > 0 && (
+        <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
+          <h3 className="text-sm font-semibold text-white">Customer Portal Enquiry Funnel</h3>
+          <p className="text-xs text-slate-400 mb-4">
+            Conversion across Submitted, Approved, and Contract / Booked portal enquiries
+          </p>
+          <RtlChartBox className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data.enquiry_funnel} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1E2D4D" vertical={false} />
+                <XAxis dataKey="stage" stroke="#94A3B8" fontSize={12} />
+                <YAxis stroke="#94A3B8" fontSize={12} allowDecimals={false} />
+                <Tooltip contentStyle={tooltipStyle} />
+                <Bar dataKey="count" name="Enquiries" fill="#38BDF8" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </RtlChartBox>
+        </div>
+      )}
+
       {/* Corporate Accounts Table */}
       <div className="rounded-xl border border-slate-800/90 bg-navy-900/90 p-5">
         <h3 className="text-sm font-semibold text-white mb-3">Key UAE Corporate Fleet Accounts</h3>

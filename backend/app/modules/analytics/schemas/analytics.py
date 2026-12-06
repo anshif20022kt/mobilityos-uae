@@ -122,6 +122,12 @@ class PipelineStageItem(BaseModel):
     conversion_pct: float
 
 
+class EnquiryFunnelItem(BaseModel):
+    stage: str
+    count: int
+    conversion_pct: float
+
+
 class CohortRetentionRow(BaseModel):
     cohort: str
     initial_accounts: int
@@ -136,6 +142,7 @@ class CrmAnalyticsResponse(BaseModel):
     provenance: DataProvenance
     kpis: list[KpiMetric]
     pipeline_funnel: list[PipelineStageItem]
+    enquiry_funnel: list[EnquiryFunnelItem] = []
     segmentation: list[dict[str, Any]]
     acquisition_trends: list[dict[str, Any]]
     top_corporate_accounts: list[dict[str, Any]]

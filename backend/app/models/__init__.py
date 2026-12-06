@@ -45,6 +45,14 @@ from app.models.platform_r16 import (
     UserSecuritySetting,
     WorkflowSagaExecution,
 )
+from app.models.portal import (
+    PortalChatMessage,
+    PortalCustomer,
+    PortalEnquiry,
+    PortalEnquiryEvent,
+    PortalGarageVehicle,
+    ServiceCatalogueItem,
+)
 
 __all__ = [
     "AiAgentRun",
@@ -75,6 +83,11 @@ __all__ = [
     "IdempotencyRecord",
     "IntegrationSyncLog",
     "Permission",
+    "PortalChatMessage",
+    "PortalCustomer",
+    "PortalEnquiry",
+    "PortalEnquiryEvent",
+    "PortalGarageVehicle",
     "ProcurementPart",
     "ProcurementPurchaseOrder",
     "ProcurementSupplier",
@@ -82,6 +95,7 @@ __all__ = [
     "RentalContract",
     "Role",
     "RolePermission",
+    "ServiceCatalogueItem",
     "TenantConfiguration",
     "User",
     "UserBranchAccess",

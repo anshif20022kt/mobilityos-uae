@@ -422,7 +422,8 @@ class WorkshopJobRead(BaseModel):
     company_id: UUID
     branch_id: UUID
     job_number: str
-    vehicle_id: UUID
+    vehicle_id: UUID | None = None
+    customer_vehicle_label: str | None = None
     technician_name: str
     appointment_date: date
     issue_description: str

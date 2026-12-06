@@ -5,6 +5,7 @@ export interface PublicConfig {
   version: string;
   demo_mode: boolean;
   environment?: string;
+  whatsapp_number?: string;
   features: {
     customer_portal: boolean;
   };

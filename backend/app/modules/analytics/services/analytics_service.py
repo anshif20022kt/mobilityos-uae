@@ -11,6 +11,7 @@ from app.core.tenancy import TenantContext, apply_audit_scope
 from app.models.audit import AuditLog
 from app.models.identity import Role, UserCompanyRole
 from app.models.organization import Branch, Company, Department
+from app.models.portal import PortalEnquiry
 from app.modules.analytics.analytics_engine.statistics import (
     compute_correlation_matrix,
     compute_descriptive_stats,
@@ -30,6 +31,7 @@ from app.modules.analytics.schemas.analytics import (
     CompanyComparisonItem,
     CrmAnalyticsResponse,
     DataProvenance,
+    EnquiryFunnelItem,
     FinancialAnalyticsResponse,
     FinancialTrendPoint,
     FleetAnalyticsResponse,
@@ -44,6 +46,7 @@ from app.modules.analytics.schemas.analytics import (
     StatLabRequest,
     StatLabResponse,
 )
+from app.modules.operations.helpers import apply_branch_scope
 
 # UAE branch calibration baselines used strictly for clearly-labelled synthetic Release 2/3 demonstrations
 _BRANCH_DEMO_PROFILE: dict[str, dict[str, float]] = {
@@ -633,6 +636,19 @@ async def get_crm_analytics(
         ),
     ]
 
+    scoped_enquiries = (
+        await db.scalars(apply_branch_scope(select(PortalEnquiry), PortalEnquiry, ctx))
+    ).all()
+    total_enq = len(scoped_enquiries)
+    approved_enq = sum(1 for e in scoped_enquiries if e.status in ("approved", "completed"))
+    contract_enq = sum(1 for e in scoped_enquiries if e.created_contract_id is not None or (e.enquiry_type == "rental" and e.status in ("approved", "completed")))
+    base_den = max(1, total_enq)
+    enquiry_funnel = [
+        EnquiryFunnelItem(stage="Submitted", count=total_enq, conversion_pct=100.0 if total_enq else 0.0),
+        EnquiryFunnelItem(stage="Approved", count=approved_enq, conversion_pct=round((approved_enq / base_den) * 100.0, 1)),
+        EnquiryFunnelItem(stage="Contract / Booked", count=contract_enq, conversion_pct=round((contract_enq / base_den) * 100.0, 1)),
+    ]
+
     return CrmAnalyticsResponse(
         meta=_build_meta(ctx, branches, d_from, d_to),
         provenance=DataProvenance(
@@ -646,6 +662,7 @@ async def get_crm_analytics(
         ),
         kpis=kpis,
         pipeline_funnel=funnel,
+        enquiry_funnel=enquiry_funnel,
         segmentation=segmentation,
         acquisition_trends=acquisition,
         top_corporate_accounts=top_corporates,

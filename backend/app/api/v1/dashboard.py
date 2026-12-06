@@ -15,6 +15,7 @@ from app.models.audit import AuditLog
 from app.models.identity import UserCompanyRole
 from app.models.operations import FleetVehicle, RentalContract, WorkshopJobCard
 from app.models.organization import Branch, Company, Department
+from app.models.portal import PortalEnquiry
 from app.modules.operations.availability import (
     evaluate_vehicle_availability,
     group_by_vehicle_id,
@@ -178,6 +179,21 @@ async def get_dashboard_summary(
         == "available"
     )
 
+    scoped_enquiries = (
+        await db.scalars(apply_branch_scope(select(PortalEnquiry), PortalEnquiry, ctx))
+    ).all()
+    open_enquiries_count = sum(
+        1 for e in scoped_enquiries if e.status in ("submitted", "under_review")
+    )
+    response_hours = [
+        max(0.0, (e.decided_at - e.created_at).total_seconds() / 3600.0)
+        for e in scoped_enquiries
+        if e.decided_at is not None
+    ]
+    avg_response_hours = (
+        round(sum(response_hours) / len(response_hours), 1) if response_hours else None
+    )
+
     return DashboardSummaryResponse(
         company_id=ctx.company.id,
         company_code=ctx.company.code,
@@ -200,6 +216,8 @@ async def get_dashboard_summary(
         total_audit_events=total_audit,
         available_vehicles_now=available_now,
         total_vehicles_in_scope=len(scoped_vehicles),
+        open_enquiries_count=open_enquiries_count,
+        avg_enquiry_response_hours=avg_response_hours,
         emirate_distribution=emirate_distribution,
         modules=[
             PlatformModuleStatus(

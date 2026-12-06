@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppError
-from app.core.security import decode_token
+from app.core.security import PORTAL_TOKEN_AUDIENCE, decode_token
 from app.db.session import get_db
 from app.models.audit import AuditLog
 from app.models.identity import Role, User, UserBranchAccess, UserCompanyRole
@@ -70,10 +70,10 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
         ) from exc
 
-    if payload.get("type") != "access":
+    if payload.get("type") != "access" or payload.get("aud") == PORTAL_TOKEN_AUDIENCE:
         raise AppError(
             code="INVALID_TOKEN_TYPE",
-            message="Expected an access token.",
+            message="Expected an internal access token.",
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 

@@ -23,7 +23,7 @@ async def test_release_21_public_config_endpoint(client: AsyncClient):
     data = resp.json()
     assert data["version"] == "2.1.0"
     assert isinstance(data["demo_mode"], bool)
-    assert data["features"] == {"customer_portal": False}
+    assert data["features"] == {"customer_portal": True}
 
 
 @pytest.mark.asyncio

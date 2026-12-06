@@ -113,7 +113,7 @@ async def update_job(
         setattr(job, k, v)
     job.total_cost_aed = job.labor_cost_aed + job.parts_cost_aed
 
-    if job.status in ("completed", "invoiced") and job.qa_passed:
+    if job.status in ("completed", "invoiced") and job.qa_passed and job.vehicle_id is not None:
         veh = await db.scalar(select(FleetVehicle).where(FleetVehicle.id == job.vehicle_id))
         if veh and veh.status == "maintenance":
             veh.status = "available"

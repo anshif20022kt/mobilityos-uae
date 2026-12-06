@@ -35,7 +35,13 @@ rate_limiter = SlidingWindowRateLimiter(max_requests_per_minute=240)
 
 async def rate_limit_middleware(request: Request, call_next):
     path = request.url.path
-    if path.endswith("/health/live") or path.endswith("/health/ready") or path.endswith("/public/config"):
+    if (
+        path.endswith("/health/live")
+        or path.endswith("/health/ready")
+        or path.endswith("/public/config")
+        or path.endswith("/public/cars")
+        or path.endswith("/public/services")
+    ):
         return await call_next(request)
 
     settings = get_settings()
@@ -46,16 +52,26 @@ async def rate_limit_middleware(request: Request, call_next):
     limit_override: int | None = None
     if settings.APP_ENV in ("development", "test") and override_hdr and override_hdr.isdigit():
         limit_override = int(override_hdr)
-    elif getattr(settings, "DEMO_MODE", False) and request.method == "POST":
-        if path.endswith("/auth/login") or path.endswith("/auth/demo-login"):
+    elif request.method == "POST":
+        if path.endswith("/portal/login"):
+            scope_suffix = "portal_login"
+            limit_override = 15
+        elif "/portal/enquiries" in path:
+            scope_suffix = "portal_enquiry"
+            limit_override = 15
+        elif path.endswith("/portal/chat"):
+            scope_suffix = "portal_chat"
+            limit_override = 30
+        elif getattr(settings, "DEMO_MODE", False):
+            if path.endswith("/auth/login") or path.endswith("/auth/demo-login"):
+                scope_suffix = "demo_login"
+                limit_override = 20
+            elif path.endswith("/documents/upload"):
+                scope_suffix = "demo_upload"
+                limit_override = 15
+        elif path.endswith("/auth/demo-login"):
             scope_suffix = "demo_login"
             limit_override = 20
-        elif path.endswith("/documents/upload"):
-            scope_suffix = "demo_upload"
-            limit_override = 15
-    elif path.endswith("/auth/demo-login") and request.method == "POST":
-        scope_suffix = "demo_login"
-        limit_override = 20
 
     key = f"{client_ip}:{scope_suffix}"
     allowed, limit, remaining = rate_limiter.check(key, limit_override=limit_override)

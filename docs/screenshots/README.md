@@ -12,3 +12,7 @@ Capture UI screenshots from the running local stack (`http://localhost:5173`) an
 | `docs/screenshots/rentals-available-cars.png` | Rentals Available Cars catalog with UAE plate SVG cards, date range picker, category chips & filters |
 | `docs/screenshots/car-detail-drawer.png` | Vehicle detail drawer with daily/weekly/monthly rates, 5% VAT quote & 90-day availability calendar |
 | `docs/screenshots/available-cars-arabic.png` | Arabic RTL (`العربية`) Available Cars view preserving LTR plates, dates & AED amounts |
+| `docs/screenshots/portal-cars.png` | Customer Portal Rent a Car view with 5% VAT add-on calculator & booking form |
+| `docs/screenshots/portal-services.png` | Customer Portal UAE Workshop Services catalogue & RTA plate-validated booking |
+| `docs/screenshots/portal-assistant-ar.png` | Customer Portal Arabic RTL (`العربية`) view with bilingual assistant widget |
+| `docs/screenshots/customer-desk.png` | Admin Customer Desk branch-scoped inbox, timeline & assistant transcript inspector |
