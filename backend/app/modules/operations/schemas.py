@@ -139,14 +139,23 @@ class FleetVehicleCreate(BaseModel):
     make: str = Field(min_length=2, max_length=64)
     model: str = Field(min_length=1, max_length=64)
     year: int = Field(ge=2010, le=2028)
-    category: str = "Executive Sedan"
+    category: str = "sedan"
     daily_rate_aed: Decimal = Field(gt=0)
-    monthly_rate_aed: Decimal = Field(gt=0)
+    weekly_rate_aed: Decimal | None = Field(default=None, gt=0)
+    monthly_rate_aed: Decimal | None = Field(default=None, gt=0)
     purchase_cost_aed: Decimal = Decimal("150000.00")
     odometer_km: int = Field(default=0, ge=0)
     insurance_expiry: date
     mulkiya_expiry: date
     salik_tag: str | None = None
+    seats: int | None = Field(default=5, ge=2, le=24)
+    transmission: Literal["automatic", "manual"] | None = "automatic"
+    fuel_type: Literal["petrol", "diesel", "hybrid", "electric"] | None = "petrol"
+    colour: str | None = Field(default="Pearl White", max_length=32)
+    features: list[str] | None = None
+    mileage_limit_km_per_day: int | None = Field(default=250, ge=50, le=5000)
+    deposit_aed: Decimal | None = Field(default=Decimal("2000.00"), ge=0)
+    image_url: str | None = Field(default=None, max_length=255)
 
 
 class FleetVehicleRead(BaseModel):
@@ -162,6 +171,7 @@ class FleetVehicleRead(BaseModel):
     category: str
     status: str
     daily_rate_aed: Decimal
+    weekly_rate_aed: Decimal | None = None
     monthly_rate_aed: Decimal
     purchase_cost_aed: Decimal
     odometer_km: int
@@ -174,6 +184,93 @@ class FleetVehicleRead(BaseModel):
     telemetry_lng: Decimal | None
     telemetry_speed_kmh: int
     telemetry_is_simulated: bool
+    seats: int | None = None
+    transmission: str | None = None
+    fuel_type: str | None = None
+    colour: str | None = None
+    features: list[str] | None = None
+    mileage_limit_km_per_day: int | None = None
+    deposit_aed: Decimal | None = None
+    image_url: str | None = None
+
+
+class RentalQuoteRead(BaseModel):
+    days: int
+    daily_rate_aed: Decimal
+    weekly_rate_aed: Decimal
+    monthly_rate_aed: Decimal
+    subtotal_aed: Decimal
+    vat_rate_pct: Decimal
+    vat_amount_aed: Decimal
+    total_aed: Decimal
+    deposit_aed: Decimal
+    mileage_limit_km_per_day: int
+
+
+class AvailableVehicleItem(BaseModel):
+    id: UUID
+    company_id: UUID
+    branch_id: UUID
+    branch_code: str
+    branch_name: str
+    branch_emirate: str
+    vin: str
+    plate_number: str
+    make: str
+    model: str
+    year: int
+    category: str
+    canonical_category: Literal["suv", "sedan", "pickup", "van", "hatchback", "luxury", "ev"]
+    status: str
+    daily_rate_aed: Decimal
+    weekly_rate_aed: Decimal
+    monthly_rate_aed: Decimal
+    deposit_aed: Decimal
+    odometer_km: int
+    insurance_expiry: date
+    mulkiya_expiry: date
+    salik_tag: str | None = None
+    seats: int
+    transmission: str
+    fuel_type: str
+    colour: str
+    features: list[str]
+    mileage_limit_km_per_day: int
+    image_url: str | None = None
+    availability_state: Literal["available", "rented_until", "in_workshop", "not_rentable"]
+    unavailable_reason: str | None = None
+    next_available_date: date | None = None
+    active_contract_end: date | None = None
+    quote: RentalQuoteRead | None = None
+
+
+class AvailableVehiclesResponse(BaseModel):
+    items: list[AvailableVehicleItem]
+    total: int
+    available_count: int
+    start_date: date | None = None
+    end_date: date | None = None
+    currency: str
+    vat_rate_pct: float
+
+
+class CalendarDayEntry(BaseModel):
+    date: date
+    status: Literal["available", "rented", "in_workshop", "not_rentable"]
+    reason: str | None = None
+    contract_number: str | None = None
+
+
+class VehicleAvailabilityCalendarResponse(BaseModel):
+    vehicle_id: UUID
+    plate_number: str
+    make: str
+    model: str
+    year: int
+    branch_code: str
+    start_date: date
+    end_date: date
+    days: list[CalendarDayEntry]
 
 
 class FleetTransferRequest(BaseModel):

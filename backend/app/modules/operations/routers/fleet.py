@@ -90,11 +90,19 @@ async def create_vehicle(
     if existing_vin:
         raise AppError(code="DUPLICATE_VIN", message=f"VIN {payload.vin} already exists.", status_code=409)
 
+    from decimal import Decimal
+
+    payload_data = payload.model_dump(exclude={"branch_id"})
+    if payload_data.get("weekly_rate_aed") is None:
+        payload_data["weekly_rate_aed"] = (payload.daily_rate_aed * Decimal("6")).quantize(Decimal("0.01"))
+    if payload_data.get("monthly_rate_aed") is None:
+        payload_data["monthly_rate_aed"] = (payload.daily_rate_aed * Decimal("22")).quantize(Decimal("0.01"))
+
     veh = FleetVehicle(
         company_id=ctx.company.id,
         branch_id=branch_id,
         telemetry_is_simulated=True,
-        **payload.model_dump(exclude={"branch_id"}),
+        **payload_data,
     )
     db.add(veh)
     await db.flush()

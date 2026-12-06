@@ -1,4 +1,4 @@
-"""Idempotent Release 1.7 synthetic UAE operational demo data seed.
+"""Idempotent Release 1.7 + Release 2.0 synthetic UAE operational demo data seed.
 
 Run safely multiple times without modifying or deleting existing records:
     cd backend && python -m app.db.seed_demo_uae
@@ -82,19 +82,90 @@ async def seed_demo_uae_records(db: AsyncSession) -> dict[str, int]:
         cust_by_name[name] = cust
         counts["customers_added"] += 1
 
-    # 2. Realistic UAE Fleet Vehicles (Nissan Patrol, Toyota Land Cruiser, Hyundai, Kia, Mitsubishi)
+    # 2. Realistic UAE Rental & Fleet Vehicles matched idempotently by plate_number
+    # Format: (company, branch, vin, plate, make, model, year, category, status,
+    #   daily, monthly, cost, odo, ins_days, mulk_days, salik, fuel_aed, maint_aed, lat, lng,
+    #   seats, transmission, fuel_type, colour, features, mileage_limit, weekly, deposit)
     demo_vehicles = [
-        ("ANPM", "DXB-HQ", "JN8AY2NY9P9401711", "DXB-N-71701", "Nissan", "Patrol Platinum V8", 2025, "Luxury SUV", "available", Decimal("580"), Decimal("12500"), Decimal("315000"), 14200, 180, 120, "SLK-17101", Decimal("2100"), Decimal("850"), Decimal("25.197200"), Decimal("55.274400")),
-        ("ANPM", "AUH-01", "JTMAB7AJ4P4009218", "AUH-9-40921", "Toyota", "Land Cruiser 300 VXR", 2025, "Executive SUV", "available", Decimal("620"), Decimal("13400"), Decimal("345000"), 18900, 160, 24, "SLK-17102", Decimal("2450"), Decimal("920"), Decimal("24.453900"), Decimal("54.377300")),
-        ("ANFL", "DXB-AQZ", "KMHJ3813MPU112840", "DXB-H-22840", "Hyundai", "Tucson Smart Hybrid", 2024, "Fleet Crossover", "available", Decimal("210"), Decimal("4500"), Decimal("118000"), 46200, 110, 75, "SLK-17103", Decimal("1650"), Decimal("1350"), Decimal("25.146800"), Decimal("55.230100")),
-        ("ANFL", "AUH-MSF", "KNAEP812BP5091722", "AUH-7-91722", "Kia", "Sportage LX Fleet", 2024, "Fleet Crossover", "rented", Decimal("195"), Decimal("4200"), Decimal("109000"), 58400, 95, 50, "SLK-17104", Decimal("2300"), Decimal("1700"), Decimal("24.361200"), Decimal("54.510100")),
-        ("ANFL", "AAN-01", "JMYLYV97XPJ701552", "AUH-4-70155", "Mitsubishi", "Pajero GLS 3.5", 2024, "4x4 Utility", "available", Decimal("265"), Decimal("5700"), Decimal("142000"), 72300, 140, 110, "SLK-17105", Decimal("2890"), Decimal("2400"), Decimal("24.210400"), Decimal("55.741900")),
-        ("ANAT", "SHJ-IND", "JN8AY2NY2N9308844", "SHJ-4-30884", "Nissan", "Patrol Safari Commercial", 2023, "SUV", "maintenance", Decimal("390"), Decimal("8400"), Decimal("205000"), 112400, 22, 18, "SLK-17106", Decimal("4100"), Decimal("6900"), Decimal("25.317500"), Decimal("55.410900")),
-        ("ANAT", "AJM-01", "JMYLRV93WPJ209114", "AJM-5-20911", "Mitsubishi", "Outlander Fleet 7-Seat", 2024, "Midsize SUV", "available", Decimal("220"), Decimal("4800"), Decimal("124000"), 39100, 200, 165, "SLK-17107", Decimal("1320"), Decimal("1100"), Decimal("25.404100"), Decimal("55.512200")),
+        ("ANPM", "DXB-HQ", "JN8AY2NY9P9401711", "DXB-N-71701", "Nissan", "Patrol Platinum V8", 2025, "luxury", "available", Decimal("580"), Decimal("12760"), Decimal("315000"), 14200, 180, 120, "SLK-17101", Decimal("2100"), Decimal("850"), Decimal("25.197200"), Decimal("55.274400"), 7, "automatic", "petrol", "Pearl White", ["4WD", "Leather Seats", "360 Camera", "GCC Spec", "Apple CarPlay"], 300, Decimal("3480"), Decimal("4000")),
+        ("ANPM", "AUH-01", "JTMAB7AJ4P4009218", "AUH-9-40921", "Toyota", "Land Cruiser 300 VXR", 2025, "suv", "available", Decimal("620"), Decimal("13640"), Decimal("345000"), 18900, 160, 24, "SLK-17102", Decimal("2450"), Decimal("920"), Decimal("24.453900"), Decimal("54.377300"), 7, "automatic", "petrol", "Obsidian Black", ["4WD", "Cool Box", "Sunroof", "GCC Spec", "Adaptive Cruise"], 300, Decimal("3720"), Decimal("4500")),
+        ("ANFL", "DXB-AQZ", "KMHJ3813MPU112840", "DXB-H-22840", "Hyundai", "Tucson Smart Hybrid", 2024, "suv", "available", Decimal("210"), Decimal("4620"), Decimal("118000"), 46200, 110, 75, "SLK-17103", Decimal("1650"), Decimal("1350"), Decimal("25.146800"), Decimal("55.230100"), 5, "automatic", "hybrid", "Midnight Blue", ["Apple CarPlay", "Lane Assist", "Dual A/C", "Rear Camera"], 250, Decimal("1260"), Decimal("2000")),
+        ("ANFL", "AUH-MSF", "KNAEP812BP5091722", "AUH-7-91722", "Kia", "Sportage LX Fleet", 2024, "suv", "rented", Decimal("195"), Decimal("4290"), Decimal("109000"), 58400, 95, 50, "SLK-17104", Decimal("2300"), Decimal("1700"), Decimal("24.361200"), Decimal("54.510100"), 5, "automatic", "petrol", "Silver Metallic", ["Cruise Control", "Bluetooth", "Dual A/C", "Parking Sensors"], 250, Decimal("1170"), Decimal("2000")),
+        ("ANFL", "AAN-01", "JMYLYV97XPJ701552", "AUH-4-70155", "Mitsubishi", "Pajero GLS 3.5", 2024, "suv", "available", Decimal("265"), Decimal("5830"), Decimal("142000"), 72300, 140, 110, "SLK-17105", Decimal("2890"), Decimal("2400"), Decimal("24.210400"), Decimal("55.741900"), 7, "automatic", "petrol", "Desert Sand", ["4WD", "Rear Diff Lock", "7 Seats", "GCC A/C"], 300, Decimal("1590"), Decimal("2500")),
+        ("ANAT", "SHJ-IND", "JN8AY2NY2N9308844", "SHJ-4-30884", "Nissan", "Patrol Safari Commercial", 2023, "suv", "maintenance", Decimal("390"), Decimal("8580"), Decimal("205000"), 112400, 22, 18, "SLK-17106", Decimal("4100"), Decimal("6900"), Decimal("25.317500"), Decimal("55.410900"), 7, "manual", "petrol", "Desert Sand", ["4WD", "Heavy Cooling", "Tow Hook", "Diff Lock"], 300, Decimal("2340"), Decimal("3000")),
+        ("ANAT", "AJM-01", "JMYLRV93WPJ209114", "AJM-5-20911", "Mitsubishi", "Outlander Fleet 7-Seat", 2024, "suv", "available", Decimal("220"), Decimal("4840"), Decimal("124000"), 39100, 200, 165, "SLK-17107", Decimal("1320"), Decimal("1100"), Decimal("25.404100"), Decimal("55.512200"), 7, "automatic", "petrol", "Pearl White", ["7 Seats", "Rear Camera", "Bluetooth", "Dual Zone A/C"], 250, Decimal("1320"), Decimal("2000")),
+        # New Release 2.0 UAE Rental Fleet additions across all 7 branches & categories
+        ("ANFL", "DXB-AQZ", "3N1CN8EV5PL881201", "DXB-R-11805", "Nissan", "Sunny SV", 2025, "sedan", "available", Decimal("115"), Decimal("2530"), Decimal("64000"), 14800, 210, 190, "SLK-20101", Decimal("680"), Decimal("420"), Decimal("25.149100"), Decimal("55.227500"), 5, "automatic", "petrol", "Pearl White", ["Bluetooth", "Cruise Control", "Economy Mode", "Rear Sensors"], 250, Decimal("690"), Decimal("1500")),
+        ("ANFL", "DXB-AQZ", "JTDKBABA8P3004192", "DXB-H-33914", "Toyota", "Corolla Cross Hybrid", 2025, "suv", "available", Decimal("185"), Decimal("4070"), Decimal("104000"), 11200, 220, 205, "SLK-20102", Decimal("520"), Decimal("380"), Decimal("25.151200"), Decimal("55.231400"), 5, "automatic", "hybrid", "Silver Metallic", ["Hybrid Synergy", "Apple CarPlay", "Toyota Safety Sense", "Reverse Camera"], 250, Decimal("1110"), Decimal("2000")),
+        ("ANPM", "DXB-HQ", "KMHL341E9PA310442", "DXB-S-41208", "Hyundai", "Sonata Hybrid Limited", 2025, "sedan", "available", Decimal("205"), Decimal("4510"), Decimal("116000"), 16300, 195, 175, "SLK-20103", Decimal("610"), Decimal("490"), Decimal("25.199800"), Decimal("55.276100"), 5, "automatic", "hybrid", "Midnight Blue", ["Panoramic Roof", "Heated/Cooled Seats", "Bose Audio", "Blind Spot Monitor"], 250, Decimal("1230"), Decimal("2000")),
+        ("ANPM", "DXB-HQ", "KNANB81B5P6441908", "DXB-K-52890", "Kia", "Carnival Hi-Limo 8-Seat", 2025, "van", "available", Decimal("340"), Decimal("7480"), Decimal("178000"), 21500, 175, 160, "SLK-20104", Decimal("1450"), Decimal("760"), Decimal("25.194500"), Decimal("55.271200"), 8, "automatic", "petrol", "Pearl White", ["8 Seats", "Power Sliding Doors", "Rear Entertainment", "VIP Captain Chairs"], 300, Decimal("2040"), Decimal("3000")),
+        ("ANFL", "AUH-MSF", "MR0KB3CD2P0982114", "AUH-10-66321", "Toyota", "Hilux 4x4 Double Cab", 2024, "pickup", "available", Decimal("255"), Decimal("5610"), Decimal("138000"), 41800, 165, 145, "SLK-20105", Decimal("1980"), Decimal("1120"), Decimal("24.364500"), Decimal("54.515500"), 5, "manual", "diesel", "Desert Sand", ["4WD Diesel", "Rear Diff Lock", "Cargo Bed Liner", "Hill Assist"], 350, Decimal("1530"), Decimal("2500")),
+        ("ANAT", "SHJ-IND", "JTFSX22P9P6112904", "SHJ-2-77419", "Toyota", "Hiace Passenger Van 12-Seat", 2024, "van", "available", Decimal("245"), Decimal("5390"), Decimal("145000"), 53200, 155, 130, "SLK-20106", Decimal("2150"), Decimal("1480"), Decimal("25.319400"), Decimal("55.414200"), 12, "manual", "diesel", "Pearl White", ["12 Seats", "High Roof A/C", "Rear Step", "ABS"], 350, Decimal("1470"), Decimal("2500")),
+        ("ANAT", "AJM-01", "LSJW74U91PZ209418", "AJM-3-44901", "MG", "ZS Trophy", 2025, "hatchback", "available", Decimal("145"), Decimal("3190"), Decimal("76000"), 18700, 200, 185, "SLK-20107", Decimal("790"), Decimal("540"), Decimal("25.406800"), Decimal("55.514100"), 5, "automatic", "petrol", "Crimson Red", ["Panoramic Sunroof", "360 Camera", "Apple CarPlay", "Compact City"], 250, Decimal("870"), Decimal("1500")),
+        ("ANPM", "DXB-HQ", "5YJ3E1EB9PF600119", "DXB-E-90011", "Tesla", "Model 3 Performance", 2025, "ev", "available", Decimal("460"), Decimal("10120"), Decimal("228000"), 9400, 240, 225, "SLK-20108", Decimal("180"), Decimal("310"), Decimal("25.204100"), Decimal("55.279800"), 5, "automatic", "electric", "Midnight Blue", ["Autopilot", "DEWA Green Charger", "Glass Roof", "Zero Emissions"], 300, Decimal("2760"), Decimal("3500")),
+        ("ANPM", "AUH-01", "5YJ3E1EA1PF600228", "AUH-11-90022", "Tesla", "Model 3 Long Range", 2025, "ev", "rented", Decimal("490"), Decimal("10780"), Decimal("215000"), 12600, 230, 215, "SLK-20109", Decimal("210"), Decimal("290"), Decimal("24.460100"), Decimal("54.371800"), 5, "automatic", "electric", "Pearl White", ["Long Range 600km", "Autopilot", "ADDC EV Card", "Zero Emissions"], 300, Decimal("2940"), Decimal("3500")),
+        ("ANAT", "SHJ-IND", "KMHJB81D5PU441209", "SHJ-5-81302", "Hyundai", "Tucson GLS", 2024, "suv", "available", Decimal("195"), Decimal("4290"), Decimal("112000"), 31400, 120, 5, "SLK-20110", Decimal("1100"), Decimal("680"), Decimal("25.321000"), Decimal("55.415800"), 5, "automatic", "petrol", "Slate Grey", ["Apple CarPlay", "Rear Camera", "Cruise Control", "GCC Spec"], 250, Decimal("1170"), Decimal("2000")),
+        ("ANFL", "AAN-01", "3N1CN8EV8PL881550", "AUH-6-12904", "Nissan", "Sunny Classic", 2024, "sedan", "available", Decimal("110"), Decimal("2420"), Decimal("59000"), 29800, 190, 175, "SLK-20111", Decimal("890"), Decimal("520"), Decimal("24.214100"), Decimal("55.746000"), 5, "automatic", "petrol", "Silver Metallic", ["Bluetooth", "Dual Airbags", "Fuel Saver", "Rear Sensors"], 250, Decimal("660"), Decimal("1500")),
     ]
-    veh_by_vin = {v.vin: v for v in (await db.scalars(select(FleetVehicle))).all()}
-    for c_code, b_code, vin, plate, make, model, yr, cat, status, dr, mr, cost, odo, ins_d, mulk_d, slk, fuel, maint, lat, lng in demo_vehicles:
-        if vin in veh_by_vin:
+
+    # Backfill empty Release 2.0 spec fields on pre-existing seed_operations vehicles without altering business fields
+    legacy_specs_by_plate: dict[str, dict] = {
+        "DXB-P-44102": {"seats": 5, "transmission": "automatic", "fuel_type": "petrol", "colour": "Obsidian Black", "features": ["Leather Seats", "Apple CarPlay", "360 Camera", "Adaptive Cruise"], "mileage_limit_km_per_day": 250, "deposit_aed": Decimal("3500")},
+        "DXB-L-81209": {"seats": 7, "transmission": "automatic", "fuel_type": "petrol", "colour": "Pearl White", "features": ["VIP Lounge", "Mark Levinson", "Cooling Seats", "4WD"], "mileage_limit_km_per_day": 250, "deposit_aed": Decimal("5000")},
+        "AUH-12-77412": {"seats": 5, "transmission": "automatic", "fuel_type": "petrol", "colour": "Silver Metallic", "features": ["Sunroof", "Burmester", "360 Camera", "Apple CarPlay"], "mileage_limit_km_per_day": 250, "deposit_aed": Decimal("3500")},
+        "DXB-C-50114": {"seats": 7, "transmission": "automatic", "fuel_type": "petrol", "colour": "Pearl White", "features": ["4WD", "Cool Box", "Cruise Control", "Rear A/C"], "mileage_limit_km_per_day": 300, "deposit_aed": Decimal("2500")},
+        "AUH-8-90211": {"seats": 5, "transmission": "automatic", "fuel_type": "petrol", "colour": "Desert Sand", "features": ["4WD", "Tow Hitch", "Bed Liner", "Safety Beacon"], "mileage_limit_km_per_day": 350, "deposit_aed": Decimal("2500")},
+        "AUH-5-33108": {"seats": 3, "transmission": "manual", "fuel_type": "diesel", "colour": "Pearl White", "features": ["High Roof", "Dual A/C", "Cargo Partition", "Bluetooth"], "mileage_limit_km_per_day": 400, "deposit_aed": Decimal("2000")},
+        "SHJ-3-61820": {"seats": 7, "transmission": "automatic", "fuel_type": "petrol", "colour": "Slate Grey", "features": ["4WD", "Terrain Control", "Leather", "Sunroof"], "mileage_limit_km_per_day": 300, "deposit_aed": Decimal("3000")},
+        "AJM-2-19402": {"seats": 5, "transmission": "automatic", "fuel_type": "hybrid", "colour": "Silver Metallic", "features": ["Apple CarPlay", "Lane Assist", "Reverse Camera", "Eco Mode"], "mileage_limit_km_per_day": 250, "deposit_aed": Decimal("1500")},
+    }
+
+    all_existing_vehicles = (await db.scalars(select(FleetVehicle))).all()
+    veh_by_plate: dict[str, FleetVehicle] = {v.plate_number: v for v in all_existing_vehicles}
+    veh_by_vin: dict[str, FleetVehicle] = {v.vin: v for v in all_existing_vehicles}
+
+    def _fill_empty_specs(veh: FleetVehicle, specs: dict) -> None:
+        if veh.seats is None and specs.get("seats") is not None:
+            veh.seats = specs["seats"]
+        if veh.transmission is None and specs.get("transmission") is not None:
+            veh.transmission = specs["transmission"]
+        if veh.fuel_type is None and specs.get("fuel_type") is not None:
+            veh.fuel_type = specs["fuel_type"]
+        if veh.colour is None and specs.get("colour") is not None:
+            veh.colour = specs["colour"]
+        if veh.features is None and specs.get("features") is not None:
+            veh.features = specs["features"]
+        if veh.mileage_limit_km_per_day is None and specs.get("mileage_limit_km_per_day") is not None:
+            veh.mileage_limit_km_per_day = specs["mileage_limit_km_per_day"]
+        if veh.weekly_rate_aed is None:
+            veh.weekly_rate_aed = specs.get("weekly_rate_aed") or (veh.daily_rate_aed * Decimal("6")).quantize(Decimal("0.01"))
+        if veh.deposit_aed is None and specs.get("deposit_aed") is not None:
+            veh.deposit_aed = specs["deposit_aed"]
+
+    for plate, lspecs in legacy_specs_by_plate.items():
+        if plate in veh_by_plate:
+            _fill_empty_specs(veh_by_plate[plate], lspecs)
+
+    for (
+        c_code, b_code, vin, plate, make, model, yr, cat, status,
+        dr, mr, cost, odo, ins_d, mulk_d, slk, fuel, maint, lat, lng,
+        seats, trans, ftype, colour, feats, mile_lim, wr, dep,
+    ) in demo_vehicles:
+        existing_veh = veh_by_plate.get(plate) or veh_by_vin.get(vin)
+        if existing_veh is not None:
+            _fill_empty_specs(
+                existing_veh,
+                {
+                    "seats": seats,
+                    "transmission": trans,
+                    "fuel_type": ftype,
+                    "colour": colour,
+                    "features": feats,
+                    "mileage_limit_km_per_day": mile_lim,
+                    "weekly_rate_aed": wr,
+                    "deposit_aed": dep,
+                },
+            )
             continue
         veh = FleetVehicle(
             company_id=companies[c_code].id,
@@ -107,6 +178,7 @@ async def seed_demo_uae_records(db: AsyncSession) -> dict[str, int]:
             category=cat,
             status=status,
             daily_rate_aed=dr,
+            weekly_rate_aed=wr,
             monthly_rate_aed=mr,
             purchase_cost_aed=cost,
             odometer_km=odo,
@@ -119,10 +191,18 @@ async def seed_demo_uae_records(db: AsyncSession) -> dict[str, int]:
             telemetry_lng=lng,
             telemetry_speed_kmh=0 if status != "rented" else 74,
             telemetry_is_simulated=True,
+            seats=seats,
+            transmission=trans,
+            fuel_type=ftype,
+            colour=colour,
+            features=feats,
+            mileage_limit_km_per_day=mile_lim,
+            deposit_aed=dep,
         )
         db.add(veh)
         await db.flush()
         veh_by_vin[vin] = veh
+        veh_by_plate[plate] = veh
         counts["vehicles_added"] += 1
 
     # 3. Realistic Rentals + Invoices across ANPM, ANFL, ANAT
@@ -130,6 +210,7 @@ async def seed_demo_uae_records(db: AsyncSession) -> dict[str, int]:
         ("ANPM", "AUH-01", "CNT-ANPM-17-01", "Yas Bay Sovereign Mobility PJSC", "JTMAB7AJ4P4009218", "Saeed Sultan Al Mansoori", "AUH-DL-771204", -4, 14, Decimal("8680.00"), Decimal("434.00"), Decimal("9114.00"), Decimal("4500.00"), "active"),
         ("ANFL", "AUH-MSF", "CNT-ANFL-17-02", "Al Dhafra Infrastructure Contracting", "KNAEP812BP5091722", "Tariq Salem Al Kaabi", "AUH-DL-552109", -10, 20, Decimal("5850.00"), Decimal("292.50"), Decimal("6142.50"), Decimal("2500.00"), "active"),
         ("ANAT", "AJM-01", "CNT-ANAT-17-03", "Hamad Rashid Al Nuaimi", "JMYLRV93WPJ209114", "Hamad Rashid Al Nuaimi", "AJM-DL-190441", -8, -1, Decimal("1540.00"), Decimal("77.00"), Decimal("1617.00"), Decimal("1617.00"), "completed"),
+        ("ANPM", "AUH-01", "CNT-ANPM-20-04", "Yas Bay Sovereign Mobility PJSC", "5YJ3E1EA1PF600228", "Mariam Hareb Al Dhaheri", "AUH-DL-993012", -2, 6, Decimal("3920.00"), Decimal("196.00"), Decimal("4116.00"), Decimal("3500.00"), "active"),
     ]
     existing_cnt_nums = set((await db.scalars(select(RentalContract.contract_number))).all())
     cnt_by_num: dict[str, RentalContract] = {}

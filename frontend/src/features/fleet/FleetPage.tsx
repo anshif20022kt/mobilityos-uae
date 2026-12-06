@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Car, Navigation, Plus, X } from "lucide-react";
+import { AlertTriangle, Car, LayoutGrid, Navigation, Plus, Table2, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
+import { VehicleIllustration } from "../../components/VehicleIllustration";
 import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
 import { downloadCsv, validateUaePlate } from "../../lib/validation";
@@ -28,6 +29,15 @@ interface Vehicle {
   fuel_expense_aed: string;
   maintenance_expense_aed: string;
   telemetry_is_simulated: boolean;
+  seats?: number | null;
+  transmission?: string | null;
+  fuel_type?: string | null;
+  colour?: string | null;
+  features?: string[] | null;
+  mileage_limit_km_per_day?: number | null;
+  weekly_rate_aed?: string | null;
+  monthly_rate_aed?: string | null;
+  deposit_aed?: string | null;
 }
 
 export function FleetPage() {
@@ -35,6 +45,7 @@ export function FleetPage() {
   const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const tenant = { accessToken, companyId, branchId };
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
   const [showAdd, setShowAdd] = useState(false);
   const [transferVeh, setTransferVeh] = useState<Vehicle | null>(null);
   const [targetBranchId, setTargetBranchId] = useState("");
@@ -230,28 +241,100 @@ export function FleetPage() {
             <Car className="h-4 w-4 text-gold-400" /> {t("fleet.registry")}{" "}
             <bdi dir="ltr">({vehicles.length})</bdi>
           </div>
-          <ExportCsvButton
-            disabled={vehicles.length === 0}
-            onClick={() =>
-              downloadCsv(
-                "mobilityos-fleet.csv",
-                ["Plate", "VIN", "Make", "Model", "Year", "Category", "Status", "Daily AED", "Odometer km", "Mulkiya Expiry"],
-                vehicles.map((v) => [
-                  v.plate_number,
-                  v.vin,
-                  v.make,
-                  v.model,
-                  v.year,
-                  v.category,
-                  v.status,
-                  v.daily_rate_aed,
-                  v.odometer_km,
-                  v.mulkiya_expiry,
-                ]),
-              )
-            }
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-700 bg-navy-950 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setViewMode("cards")}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium ${
+                  viewMode === "cards" ? "bg-gold-500 text-navy-950 font-semibold" : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <LayoutGrid className="h-3 w-3" /> {t("fleet.view.cards")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium ${
+                  viewMode === "table" ? "bg-gold-500 text-navy-950 font-semibold" : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Table2 className="h-3 w-3" /> {t("fleet.view.table")}
+              </button>
+            </div>
+            <ExportCsvButton
+              disabled={vehicles.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  "mobilityos-fleet.csv",
+                  ["Plate", "VIN", "Make", "Model", "Year", "Category", "Status", "Daily AED", "Odometer km", "Mulkiya Expiry"],
+                  vehicles.map((v) => [
+                    v.plate_number,
+                    v.vin,
+                    v.make,
+                    v.model,
+                    v.year,
+                    v.category,
+                    v.status,
+                    v.daily_rate_aed,
+                    v.odometer_km,
+                    v.mulkiya_expiry,
+                  ]),
+                )
+              }
+            />
+          </div>
         </div>
+        {viewMode === "cards" ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {vehicles.map((v) => {
+              const weekly = Number(v.weekly_rate_aed ?? Number(v.daily_rate_aed) * 6);
+              return (
+                <div key={v.id} className="rounded-xl border border-slate-800 bg-navy-950/70 p-4 space-y-3">
+                  <VehicleIllustration category={v.category} colour={v.colour} plateNumber={v.plate_number} />
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-bold text-white">
+                        <bdi dir="ltr">{v.year} {v.make} {v.model}</bdi>
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {v.category}{v.colour ? ` • ${v.colour}` : ""}
+                      </div>
+                    </div>
+                    <StatusBadge status={v.status} />
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-[11px] text-slate-300">
+                    {v.seats && <span className="rounded bg-navy-900 px-2 py-0.5">{t("fleet.seatsCount", { count: v.seats })}</span>}
+                    {v.fuel_type && <span className="rounded bg-navy-900 px-2 py-0.5">{v.fuel_type}</span>}
+                    {v.mileage_limit_km_per_day && (
+                      <span className="rounded bg-navy-900 px-2 py-0.5">
+                        <bdi dir="ltr">{t("fleet.mileageDay", { km: v.mileage_limit_km_per_day })}</bdi>
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between border-t border-slate-800 pt-2.5 text-xs">
+                    <div>
+                      <div className="font-mono font-bold text-gold-400">
+                        <bdi dir="ltr">AED {v.daily_rate_aed} {t("rentals.avail.perDay")}</bdi>
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400">
+                        <bdi dir="ltr">{t("fleet.weeklyRate")}: AED {weekly.toLocaleString("en-AE")}</bdi>
+                      </div>
+                    </div>
+                    {hasPermission("fleet:write") && branches.length > 1 && (
+                      <button
+                        onClick={() => { setTransferVeh(v); setTargetBranchId(branches.find((b) => b.id !== v.branch_id)?.id || ""); }}
+                        className="rounded border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-navy-800"
+                      >
+                        {t("fleet.transferBtn")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-start text-xs">
             <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
@@ -308,6 +391,7 @@ export function FleetPage() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Simulated GPS Telematics Panel */}

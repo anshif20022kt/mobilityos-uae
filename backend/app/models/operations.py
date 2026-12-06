@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -83,6 +84,15 @@ class FleetVehicle(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     telemetry_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     telemetry_speed_kmh: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     telemetry_is_simulated: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    seats: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    transmission: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    fuel_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    colour: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    features: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    mileage_limit_km_per_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    weekly_rate_aed: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    deposit_aed: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    image_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class FleetIncident(Base, UUIDPrimaryKeyMixin, TimestampMixin):

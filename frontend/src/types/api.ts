@@ -86,6 +86,8 @@ export interface DashboardSummary {
   active_users: number;
   security_denied_events_24h: number;
   total_audit_events: number;
+  available_vehicles_now: number;
+  total_vehicles_in_scope: number;
   emirate_distribution: EmiratePresenceItem[];
   modules: PlatformModuleStatus[];
   recent_audit_events: RecentAuditSummary[];
@@ -185,4 +187,83 @@ export interface AuditLogPage {
   total: number;
   limit: number;
   offset: number;
+}
+
+export interface RentalQuote {
+  days: number;
+  daily_rate_aed: string;
+  weekly_rate_aed: string;
+  monthly_rate_aed: string;
+  subtotal_aed: string;
+  vat_rate_pct: string;
+  vat_amount_aed: string;
+  total_aed: string;
+  deposit_aed: string;
+  mileage_limit_km_per_day: number;
+}
+
+export interface AvailableVehicleItem {
+  id: string;
+  company_id: string;
+  branch_id: string;
+  branch_code: string;
+  branch_name: string;
+  branch_emirate: string;
+  vin: string;
+  plate_number: string;
+  make: string;
+  model: string;
+  year: number;
+  category: string;
+  canonical_category: "suv" | "sedan" | "pickup" | "van" | "hatchback" | "luxury" | "ev";
+  status: string;
+  daily_rate_aed: string;
+  weekly_rate_aed: string;
+  monthly_rate_aed: string;
+  deposit_aed: string;
+  odometer_km: number;
+  insurance_expiry: string;
+  mulkiya_expiry: string;
+  salik_tag: string | null;
+  seats: number;
+  transmission: string;
+  fuel_type: string;
+  colour: string;
+  features: string[];
+  mileage_limit_km_per_day: number;
+  image_url: string | null;
+  availability_state: "available" | "rented_until" | "in_workshop" | "not_rentable";
+  unavailable_reason: string | null;
+  next_available_date: string | null;
+  active_contract_end: string | null;
+  quote: RentalQuote | null;
+}
+
+export interface AvailableVehiclesResponse {
+  items: AvailableVehicleItem[];
+  total: number;
+  available_count: number;
+  start_date: string | null;
+  end_date: string | null;
+  currency: string;
+  vat_rate_pct: number;
+}
+
+export interface CalendarDayEntry {
+  date: string;
+  status: "available" | "rented" | "in_workshop" | "not_rentable";
+  reason: string | null;
+  contract_number: string | null;
+}
+
+export interface VehicleAvailabilityCalendarResponse {
+  vehicle_id: string;
+  plate_number: string;
+  make: string;
+  model: string;
+  year: number;
+  branch_code: string;
+  start_date: string;
+  end_date: string;
+  days: CalendarDayEntry[];
 }

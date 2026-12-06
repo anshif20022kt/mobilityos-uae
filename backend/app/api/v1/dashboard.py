@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import desc, func, select
@@ -13,7 +13,13 @@ from app.core.tenancy import (
 from app.db.session import get_db
 from app.models.audit import AuditLog
 from app.models.identity import UserCompanyRole
+from app.models.operations import FleetVehicle, RentalContract, WorkshopJobCard
 from app.models.organization import Branch, Company, Department
+from app.modules.operations.availability import (
+    evaluate_vehicle_availability,
+    group_by_vehicle_id,
+)
+from app.modules.operations.helpers import apply_branch_scope
 from app.schemas.dashboard import (
     DashboardSummaryResponse,
     EmiratePresenceItem,
@@ -146,6 +152,32 @@ async def get_dashboard_summary(
         for emirate, data in emirate_buckets.items()
     ]
 
+    today = date.today()
+    tomorrow = today + timedelta(days=1)
+    scoped_vehicles = (
+        await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))
+    ).all()
+    scoped_contracts = (
+        await db.scalars(apply_branch_scope(select(RentalContract), RentalContract, ctx))
+    ).all()
+    scoped_jobs = (
+        await db.scalars(apply_branch_scope(select(WorkshopJobCard), WorkshopJobCard, ctx))
+    ).all()
+    contracts_by_veh = group_by_vehicle_id(scoped_contracts)
+    jobs_by_veh = group_by_vehicle_id(scoped_jobs)
+    available_now = sum(
+        1
+        for v in scoped_vehicles
+        if evaluate_vehicle_availability(
+            v,
+            contracts=contracts_by_veh.get(v.id, []),
+            workshop_jobs=jobs_by_veh.get(v.id, []),
+            check_start=today,
+            check_end=tomorrow,
+        )[0]
+        == "available"
+    )
+
     return DashboardSummaryResponse(
         company_id=ctx.company.id,
         company_code=ctx.company.code,
@@ -166,6 +198,8 @@ async def get_dashboard_summary(
         active_users=active_users,
         security_denied_events_24h=denied_24h,
         total_audit_events=total_audit,
+        available_vehicles_now=available_now,
+        total_vehicles_in_scope=len(scoped_vehicles),
         emirate_distribution=emirate_distribution,
         modules=[
             PlatformModuleStatus(

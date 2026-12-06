@@ -9,3 +9,6 @@ Capture UI screenshots from the running local stack (`http://localhost:5173`) an
 | `docs/screenshots/document-ocr-drawer.png` | Document OCR page with Documents table, highlighted upload, and Extracted Fields side drawer |
 | `docs/screenshots/ai-agents-briefing.png` | AI Agents workspace displaying structured Fleet / Finance / CRM / Procurement insight cards |
 | `docs/screenshots/security-audit-panel.png` | Security & Audit trail filtered by user/module/status with the Event Detail side panel open |
+| `docs/screenshots/rentals-available-cars.png` | Rentals Available Cars catalog with UAE plate SVG cards, date range picker, category chips & filters |
+| `docs/screenshots/car-detail-drawer.png` | Vehicle detail drawer with daily/weekly/monthly rates, 5% VAT quote & 90-day availability calendar |
+| `docs/screenshots/available-cars-arabic.png` | Arabic RTL (`العربية`) Available Cars view preserving LTR plates, dates & AED amounts |

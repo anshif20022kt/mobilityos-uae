@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   Building2,
+  Car,
   CheckCircle2,
   MapPin,
   ShieldAlert,
@@ -113,6 +114,21 @@ export function CommandCentrePage() {
       accent: data.security_denied_events_24h > 0 ? "text-amber-400" : "text-emerald-400",
       route: "/audit",
     },
+    {
+      label: t("dash.kpi.availableNow"),
+      value: (
+        <bdi dir="ltr">
+          {t("dash.kpi.availableNowVal", {
+            avail: data.available_vehicles_now ?? 0,
+            total: data.total_vehicles_in_scope ?? 0,
+          })}
+        </bdi>
+      ),
+      sub: t("dash.kpi.availableNowSub"),
+      icon: Car,
+      accent: "text-gold-400",
+      route: "/rentals?tab=available",
+    },
   ];
 
   return (
@@ -145,7 +161,7 @@ export function CommandCentrePage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (

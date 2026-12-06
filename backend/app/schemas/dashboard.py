@@ -46,6 +46,8 @@ class DashboardSummaryResponse(BaseModel):
     active_users: int
     security_denied_events_24h: int
     total_audit_events: int
+    available_vehicles_now: int = 0
+    total_vehicles_in_scope: int = 0
     emirate_distribution: list[EmiratePresenceItem]
     modules: list[PlatformModuleStatus]
     recent_audit_events: list[RecentAuditSummary]

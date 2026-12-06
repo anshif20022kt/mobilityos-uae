@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, FileDown, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { AlertCircle, Car, FileDown, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
@@ -8,6 +9,8 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
 import { API_BASE_URL, ApiError, apiRequest } from "../../lib/api";
 import { downloadAuthorizedPdf, downloadCsv } from "../../lib/validation";
+import type { AvailableVehicleItem, Branch } from "../../types/api";
+import { AvailableCarsTab } from "./AvailableCarsTab";
 
 interface RentalContract {
   id: string;
@@ -30,6 +33,8 @@ export function RentalsPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
   const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "available" ? "available" : "agreements";
   const tenant = { accessToken, companyId, branchId };
   const [showCreate, setShowCreate] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -76,7 +81,41 @@ export function RentalsPage() {
     enabled: Boolean(accessToken && companyId),
   });
 
+  const { data: branches = [] } = useQuery({
+    queryKey: ["branches", companyId],
+    queryFn: () => apiRequest<Branch[]>("/branches", { tenant: { accessToken, companyId } }),
+    enabled: Boolean(accessToken && companyId),
+  });
+
   const availVehicles = vehicles.filter((v) => v.status === "available");
+
+  const setActiveTab = (tab: "available" | "agreements") => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === "available") next.set("tab", "available");
+    else next.delete("tab");
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleBookFromAvailability = (veh: AvailableVehicleItem, sDate: string, eDate: string) => {
+    setErr(null);
+    setForm((p) => ({
+      ...p,
+      customer_id: p.customer_id || customers[0]?.id || "",
+      vehicle_id: veh.id,
+      start_date: sDate || p.start_date,
+      end_date: eDate || p.end_date,
+      deposit_aed: String(Math.round(Number(veh.deposit_aed) || 2500)),
+    }));
+    setShowCreate(true);
+    showToast({
+      variant: "info",
+      title: t("rentals.avail.toastPrefilled"),
+      message: t("rentals.avail.toastPrefilledMsg", {
+        vehicle: `${veh.year} ${veh.make} ${veh.model}`,
+        plate: veh.plate_number,
+      }),
+    });
+  };
 
   const createContract = useMutation({
     mutationFn: () =>
@@ -88,7 +127,9 @@ export function RentalsPage() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["rentals-contracts"] });
       await qc.invalidateQueries({ queryKey: ["rentals-summary"] });
+      await qc.invalidateQueries({ queryKey: ["rentals-available-vehicles"] });
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
+      await qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
       setShowCreate(false);
       setErr(null);
       showToast({ variant: "success", title: t("rentals.toast.issued"), message: t("rentals.toast.issuedMsg") });
@@ -110,8 +151,10 @@ export function RentalsPage() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["rentals-contracts"] });
       await qc.invalidateQueries({ queryKey: ["rentals-summary"] });
+      await qc.invalidateQueries({ queryKey: ["rentals-available-vehicles"] });
       await qc.invalidateQueries({ queryKey: ["fleet-vehicles"] });
       await qc.invalidateQueries({ queryKey: ["finance-invoices"] });
+      await qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
       showToast({ variant: "success", title: t("rentals.toast.returned"), message: t("rentals.toast.returnedMsg") });
     },
   });
@@ -173,6 +216,40 @@ export function RentalsPage() {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("available")}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            activeTab === "available"
+              ? "bg-gold-500 text-navy-950"
+              : "border border-slate-800 bg-navy-900 text-slate-300 hover:text-white"
+          }`}
+        >
+          <Car className="h-3.5 w-3.5" /> {t("rentals.tab.available")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("agreements")}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            activeTab === "agreements"
+              ? "bg-gold-500 text-navy-950"
+              : "border border-slate-800 bg-navy-900 text-slate-300 hover:text-white"
+          }`}
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5" /> {t("rentals.tab.agreements")}
+        </button>
+      </div>
+
+      {activeTab === "available" ? (
+        <AvailableCarsTab
+          tenant={tenant}
+          branches={branches}
+          canBook={hasPermission("rentals:write")}
+          onBookNow={handleBookFromAvailability}
+        />
+      ) : (
+      <>
       <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -278,6 +355,8 @@ export function RentalsPage() {
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
@@ -303,6 +382,19 @@ export function RentalsPage() {
               <div className="grid grid-cols-2 gap-2">
                 <input type="date" dir="ltr" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
                 <input type="date" dir="ltr" required value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white" />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-1">{t("fleet.deposit")} (AED)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="50"
+                  dir="ltr"
+                  required
+                  value={form.deposit_aed}
+                  onChange={(e) => setForm({ ...form, deposit_aed: e.target.value })}
+                  className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-white"
+                />
               </div>
               <button type="submit" disabled={createContract.isPending || availVehicles.length === 0} className="w-full rounded-lg bg-gold-500 py-2.5 font-semibold text-navy-950 disabled:opacity-50">
                 {t("rentals.modal.submit")}

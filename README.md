@@ -26,13 +26,13 @@ flowchart TD
 
 ---
 
-## Key Capabilities (Releases 1.0 – 1.9)
+## Key Capabilities (Releases 1.0 – 2.0)
 
 - **Multi-Company & Emirate Branch Isolation**: Supports **ANPM** (`Al Noor Premium Motors`), **ANFL** (`Al Noor Fleet Leasing`), and **ANAT** (`Al Noor Automotive Trading`) across 7 UAE branches (`DXB-HQ`, `AUH-01`, `DXB-AQZ`, `AUH-MSF`, `AAN-01`, `SHJ-IND`, `AJM-01`) with strict `X-Company-Id` / `X-Branch-Id` scoping and foreign-key boundary verification.
 - **Enterprise Auth, Security & Governance**: Argon2 password hashing, JWT access/refresh token rotation, optional TOTP MFA, active session revocation, environment-gated rate limiting (`X-Test-RateLimit` restricted to `development` and `test`), and filterable Security & Audit trail (`status`, `user`, `module`, `date_from`/`date_to`) with JSON state inspection drawer.
 - **Core UAE Automotive Modules**:
   - **CRM & Sales Pipeline**: Corporate/VIP accounts, 15-digit UAE TRN and `+971` phone validation, 360° customer views, churn risk, and data-quality indicators.
-  - **Fleet & Rentals**: Emirate plate validation, Mulkiya/insurance 30-day expiry tracking, inter-branch transfers, rental contracts with automatic 5% UAE VAT calculation, vehicle return billing, and official PDF exports.
+  - **Fleet & Available Rental Cars (R2.0)**: Emirate plate validation, vehicle specs (`seats`, `transmission`, `fuel_type`, `colour`, `features`, daily mileage cap, daily/weekly/monthly AED rates & deposit), Fleet Cards/Table view toggle with custom inline SVG vehicle illustrations, real-time Rentals **Available Cars** catalog (`GET /api/v1/rentals/available-vehicles`) checking active rental overlaps + open workshop jobs + Mulkiya/insurance expiry, instant 5% UAE VAT quote + quotation PDF (`GET /api/v1/rentals/vehicles/{id}/quote-pdf`), 90-day visual availability calendar, and one-click **Book Now** contract handover prefill.
   - **Finance, Workshop & Procurement**: Customer/vendor VAT ledger, bank reconciliation, job cards with QA release, PO approvals, GRN + 3-way matching, and Odoo/SAP adapter queue visibility.
   - **HR & UAE Labour Compliance**: Emirates ID (`784-YYYY-NNNNNNN-C`) validation, Emiratisation metrics, UAE Labour Law EOSB gratuity estimator, duplicate-guarded WPS payroll preparation, and branch-confidential WPS SIF/PDF exports.
 - **Bilingual Document OCR (`ara+eng`)**: Image and scanned/digital PDF ingestion powered by **Tesseract OCR (`ara+eng`)**, `poppler-utils` (`pdftoppm`), and `pypdf` with automatic fallback to pasted hint text, curated 20-file UAE sample loader (`sample_data/uae_documents/`), mismatch/expiry detection, newest-first searchable table, and extracted-fields drawer.
@@ -103,3 +103,6 @@ Place captured screenshots at these paths for portfolio presentation (see [`docs
 - **Document OCR Table & Extracted Fields Drawer**: `docs/screenshots/document-ocr-drawer.png`
 - **AI Agents Structured Briefing Console**: `docs/screenshots/ai-agents-briefing.png`
 - **Security & Audit Filters + Event Detail Drawer**: `docs/screenshots/security-audit-panel.png`
+- **Available Rental Cars Catalog & SVG Cards**: `docs/screenshots/rentals-available-cars.png`
+- **Vehicle Specs, 5% VAT Quote & 90-Day Calendar Drawer**: `docs/screenshots/car-detail-drawer.png`
+- **Arabic RTL Available Rental Cars View**: `docs/screenshots/available-cars-arabic.png`
