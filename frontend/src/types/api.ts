@@ -89,6 +89,7 @@ export interface DashboardSummary {
   available_vehicles_now: number;
   total_vehicles_in_scope: number;
   open_enquiries_count: number;
+  overdue_returns_count?: number;
   avg_enquiry_response_hours: number | null;
   emirate_distribution: EmiratePresenceItem[];
   modules: PlatformModuleStatus[];
@@ -270,6 +271,59 @@ export interface VehicleAvailabilityCalendarResponse {
   start_date: string;
   end_date: string;
   days: CalendarDayEntry[];
+}
+
+export interface RentalTrackerTimelineEvent {
+  event_type: string;
+  label: string;
+  timestamp: string;
+  detail: string | null;
+}
+
+export interface RentalTrackerItem {
+  id: string;
+  contract_number: string;
+  company_id: string;
+  branch_id: string;
+  branch_code: string;
+  branch_name: string;
+  customer_id: string;
+  renter_name: string;
+  renter_phone: string | null;
+  phone_masked: boolean;
+  driver_name: string;
+  vehicle_id: string;
+  vehicle_label: string;
+  plate_number: string;
+  vehicle_category: string;
+  vehicle_colour: string | null;
+  vehicle_slug: string;
+  pickup_datetime: string;
+  due_return_datetime: string;
+  actual_returned_at: string | null;
+  days_delta: number;
+  hours_delta: number;
+  status_bucket: "on_time" | "due_today" | "overdue" | "returned";
+  contract_status: string;
+  daily_rate_aed: string;
+  deposit_aed: string;
+  total_aed: string;
+  estimated_late_fee_aed: string;
+  extension_count: number;
+  tracker_notes: Array<Record<string, unknown>>;
+  timeline: RentalTrackerTimelineEvent[];
+}
+
+export interface RentalTrackerResponse {
+  items: RentalTrackerItem[];
+  total: number;
+  kpis: {
+    out_now: number;
+    due_today: number;
+    overdue: number;
+    returned_this_week: number;
+  };
+  late_fee_policy: string;
 }
 
 export interface PortalCustomer {

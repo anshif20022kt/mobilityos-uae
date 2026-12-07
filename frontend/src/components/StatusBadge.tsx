@@ -11,6 +11,8 @@ const GREEN_STATUSES = new Set([
   "approved",
   "available",
   "reserved",
+  "on_time",
+  "returned",
   "pass",
   "matched",
   "ok",
@@ -68,7 +70,8 @@ export function StatusBadge({
       normalized === "pending" ||
       normalized === "pending_approval" ||
       normalized === "partial" ||
-      normalized === "under_review"
+      normalized === "under_review" ||
+      normalized === "due_today"
     ) {
       palette = "border-amber-500/40 bg-amber-500/10 text-amber-300";
       dot = "bg-amber-400";

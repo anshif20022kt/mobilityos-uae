@@ -1,0 +1,21 @@
+name: Hourly Overdue Rental Scan
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  overdue-scan:
+    runs-on: ubuntu-latest
+    if: ${{ vars.API_BASE_URL != '' && secrets.CRON_TOKEN != '' }}
+    steps:
+      - name: Trigger idempotent overdue rental scan
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
+        run: |
+          curl --fail --show-error --silent \
+            -X POST "${API_BASE_URL%/}/internal/automation/overdue-scan" \
+            -H "X-Cron-Token: ${CRON_TOKEN}" \
+            -H "Content-Type: application/json"

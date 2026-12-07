@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -74,6 +75,9 @@ class Settings(BaseSettings):
     SEED_DEMO: bool = False
     CUSTOMER_PORTAL_ENABLED: bool = True
     DEMO_RESET_TOKEN: str | None = None
+    CRON_TOKEN: str | None = None
+    LATE_FEE_DAILY_MULTIPLIER: Decimal = Decimal("1.50")
+    LATE_FEE_GRACE_HOURS: int = 1
     PORTAL_WHATSAPP_NUMBER: str = "971500000000"
     ASSISTANT_LLM: bool = False
     API_V1_PREFIX: str = "/api/v1"

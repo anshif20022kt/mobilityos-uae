@@ -141,6 +141,14 @@ export function CommandCentrePage() {
       accent: (data.open_enquiries_count ?? 0) > 0 ? "text-sky-400" : "text-emerald-400",
       route: "/customer-desk",
     },
+    {
+      label: t("dash.kpi.overdueReturns"),
+      value: <bdi dir="ltr">{data.overdue_returns_count ?? 0}</bdi>,
+      sub: t("dash.kpi.overdueReturnsSub"),
+      icon: AlertTriangle,
+      accent: (data.overdue_returns_count ?? 0) > 0 ? "text-rose-400" : "text-emerald-400",
+      route: "/rentals?tab=tracker&status=overdue",
+    },
   ];
 
   return (

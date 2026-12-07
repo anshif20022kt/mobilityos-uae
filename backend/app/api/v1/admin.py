@@ -14,6 +14,7 @@ from app.core.tenancy import TenantContext, require_permission
 from app.db.seed import seed_database
 from app.db.seed_demo_uae import seed_demo_uae_records
 from app.db.session import get_db
+from app.models.operations import OverdueAlertEvent, RentalContract
 from app.models.platform_r16 import ApprovalPolicy, BackgroundJobRun, TenantConfiguration
 from app.models.portal import (
     PortalChatMessage,
@@ -22,6 +23,7 @@ from app.models.portal import (
     PortalEnquiryEvent,
     PortalGarageVehicle,
 )
+from app.modules.operations.overdue_service import run_overdue_scan
 from app.services.audit_service import record_audit_event
 
 router = APIRouter(prefix="/admin", tags=["Enterprise Administration"])
@@ -302,6 +304,30 @@ async def reset_demo_portal_data(
 
     await seed_database(db)
     uae_counts = await seed_demo_uae_records(db)
+
+    now_dt = datetime.now(UTC)
+    tracker_refresh = {
+        "CNT-R23-ONTIME-01": (now_dt - timedelta(days=3), now_dt + timedelta(days=4), "active"),
+        "CNT-R23-DUETODAY-02": (now_dt - timedelta(days=4), now_dt + timedelta(hours=2), "active"),
+        "CNT-R23-OVERDUE1H-03": (now_dt - timedelta(days=5), now_dt - timedelta(hours=3), "overdue"),
+        "CNT-R23-OVERDUE24H-04": (now_dt - timedelta(days=6), now_dt - timedelta(hours=36), "overdue"),
+        "CNT-R23-RETURNED-05": (now_dt - timedelta(days=5), now_dt - timedelta(days=1), "completed"),
+    }
+    seeded_cnts = (
+        await db.scalars(select(RentalContract).where(RentalContract.contract_number.in_(list(tracker_refresh.keys()))))
+    ).all()
+    seeded_ids = [c.id for c in seeded_cnts]
+    if seeded_ids:
+        await db.execute(delete(OverdueAlertEvent).where(OverdueAlertEvent.contract_id.in_(seeded_ids)))
+    for cnt in seeded_cnts:
+        p_dt, d_dt, target_st = tracker_refresh[cnt.contract_number]
+        cnt.pickup_datetime = p_dt
+        cnt.start_date = p_dt.date()
+        cnt.due_return_datetime = d_dt
+        cnt.end_date = d_dt.date()
+        cnt.status = target_st
+        cnt.actual_returned_at = (now_dt - timedelta(days=1)) if target_st == "completed" else None
+    await run_overdue_scan(db, now=now_dt, actor_email="system:demo_reset")
     await db.commit()
 
     await record_audit_event(

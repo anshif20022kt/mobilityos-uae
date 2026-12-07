@@ -10,7 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import AppError
 from app.core.security import create_portal_access_token
 from app.db.session import get_db
-from app.models.operations import FleetVehicle, RentalContract, WorkshopJobCard
+from app.models.operations import (
+    FleetVehicle,
+    OverdueAlertEvent,
+    RentalContract,
+    WorkshopJobCard,
+)
 from app.models.organization import Branch, Company
 from app.models.portal import (
     PortalChatMessage,
@@ -28,6 +33,7 @@ from app.modules.operations.availability import (
     group_by_vehicle_id,
     matches_category_filter,
 )
+from app.modules.operations.overdue_service import late_fee_policy_description
 from app.modules.portal.assistant import generate_assistant_reply
 from app.modules.portal.schemas import (
     ADD_ON_RATES_AED,
@@ -758,7 +764,7 @@ async def mark_my_enquiry_read(
     return await _serialize_enquiry(db, enq)
 
 
-@portal_router.get("/notifications", summary="In-portal notifications for status changes on my enquiries")
+@portal_router.get("/notifications", summary="In-portal notifications for status changes and overdue alerts")
 async def portal_notifications(
     customer: PortalCustomer = Depends(get_current_portal_customer),
     db: AsyncSession = Depends(get_db),
@@ -773,9 +779,10 @@ async def portal_notifications(
             .order_by(desc(PortalEnquiry.updated_at))
         )
     ).all()
-    return [
+    items = [
         {
             "id": str(r.id),
+            "type": "enquiry",
             "reference_code": r.reference_code,
             "status": r.status,
             "message": r.admin_reply or r.decline_reason or f"Status updated to {r.status}",
@@ -783,6 +790,30 @@ async def portal_notifications(
         }
         for r in rows
     ]
+
+    overdue_alerts = (
+        await db.scalars(
+            select(OverdueAlertEvent)
+            .where(OverdueAlertEvent.portal_customer_id == customer.id)
+            .order_by(desc(OverdueAlertEvent.created_at))
+            .limit(10)
+        )
+    ).all()
+    policy = late_fee_policy_description()
+    for al in overdue_alerts:
+        items.append(
+            {
+                "id": f"rental-alert-{al.id}",
+                "type": "rental_alert",
+                "reference_code": al.stage,
+                "status": "overdue" if "overdue" in al.stage or "escalated" in al.stage else "due_today",
+                "message": f"{al.message_en} ({policy})",
+                "message_ar": al.message_ar,
+                "estimated_late_fee_aed": float(al.estimated_late_fee_aed),
+                "updated_at": al.created_at.isoformat(),
+            }
+        )
+    return items
 
 
 # --- Garage CRUD ---

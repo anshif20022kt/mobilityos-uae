@@ -5,7 +5,7 @@ Run safely multiple times without modifying or deleting existing records:
 """
 
 import asyncio
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -25,6 +25,7 @@ from app.models.operations import (
     WorkshopJobCard,
 )
 from app.models.organization import Branch, Company
+from app.models.portal import PortalCustomer
 
 
 async def seed_demo_uae_records(db: AsyncSession) -> dict[str, int]:
@@ -241,6 +242,56 @@ async def seed_demo_uae_records(db: AsyncSession) -> dict[str, int]:
         db.add(cnt)
         await db.flush()
         cnt_by_num[cnum] = cnt
+        counts["rentals_added"] += 1
+
+    # Release 2.3 Tracker relative-date rentals (on-time, due-today, overdue 1h, overdue 24h, returned)
+    now_dt = datetime.now(UTC)
+    portal_by_email = {p.email.lower(): p for p in (await db.scalars(select(PortalCustomer))).all()}
+    tracker_specs = [
+        ("ANPM", "DXB-HQ", "CNT-R23-ONTIME-01", "Jumeirah Executive Transport LLC", "DXB-S-41208", "Tariq Al Mazrouei", "DXB-DL-448901", "+971504410912", None, -3, 4, 4, "active", Decimal("205.00")),
+        ("ANPM", "DXB-HQ", "CNT-R23-DUETODAY-02", "Jumeirah Executive Transport LLC", "DXB-K-52890", "Layla Al Hashimi", "DXB-DL-881203", "+971529881034", "layla.demo@example.ae", -4, 0, 0, "active", Decimal("340.00")),
+        ("ANFL", "AUH-MSF", "CNT-R23-OVERDUE1H-03", "Al Dhafra Infrastructure Contracting", "AUH-10-66321", "Tariq Salem Al Kaabi", "AUH-DL-552109", "+971553201189", None, -5, 0, -3, "overdue", Decimal("255.00")),
+        ("ANFL", "DXB-AQZ", "CNT-R23-OVERDUE24H-04", "Jebel Ali Industrial Cargo LLC", "DXB-R-11805", "Faisal Bin Saeed", "DXB-DL-774100", "+971567102245", "faisal.fleet@example.com", -6, -1, -36, "overdue", Decimal("115.00")),
+        ("ANAT", "AJM-01", "CNT-R23-RETURNED-05", "Hamad Rashid Al Nuaimi", "AJM-3-44901", "Hamad Rashid Al Nuaimi", "AJM-DL-190441", "+971508914420", None, -5, -1, -24, "completed", Decimal("145.00")),
+    ]
+    for c_code, b_code, cnum, cname, plate, dname, dlic, phone, portal_email, s_days, e_days, due_offset_h, st, daily_r in tracker_specs:
+        if cnum in existing_cnt_nums or plate not in veh_by_plate or cname not in cust_by_name:
+            continue
+        cust = cust_by_name[cname]
+        veh = veh_by_plate[plate]
+        pickup_dt = now_dt + timedelta(days=s_days)
+        due_dt = (now_dt + timedelta(days=e_days, hours=2)) if due_offset_h == 0 else (now_dt + timedelta(hours=due_offset_h))
+        days_cnt = max(1, (due_dt.date() - pickup_dt.date()).days)
+        sub_v = (daily_r * Decimal(days_cnt)).quantize(Decimal("0.01"))
+        vat_v = (sub_v * Decimal("0.05")).quantize(Decimal("0.01"))
+        tot_v = sub_v + vat_v
+        p_cust = portal_by_email.get(portal_email) if portal_email else None
+        cnt = RentalContract(
+            company_id=companies[c_code].id,
+            branch_id=branches[b_code].id,
+            contract_number=cnum,
+            customer_id=cust.id,
+            vehicle_id=veh.id,
+            driver_name=dname,
+            driver_license_no=dlic,
+            renter_phone=phone,
+            start_date=pickup_dt.date(),
+            end_date=due_dt.date(),
+            pickup_datetime=pickup_dt,
+            due_return_datetime=due_dt,
+            actual_returned_at=(now_dt - timedelta(days=1)) if st == "completed" else None,
+            daily_rate_aed=daily_r,
+            deposit_aed=veh.deposit_aed or Decimal("2000.00"),
+            subtotal_aed=sub_v,
+            vat_amount_aed=vat_v,
+            total_aed=tot_v,
+            paid_aed=tot_v if st == "completed" else (veh.deposit_aed or Decimal("2000.00")),
+            status=st,
+            portal_customer_id=p_cust.id if p_cust else None,
+            handover_notes="Seeded relative-date UAE tracker contract.",
+        )
+        db.add(cnt)
+        await db.flush()
         counts["rentals_added"] += 1
 
     # Invoices (include an ANFL invoice & ANPM DXB invoice)

@@ -21,6 +21,7 @@ from app.modules.operations.availability import (
     group_by_vehicle_id,
 )
 from app.modules.operations.helpers import apply_branch_scope
+from app.modules.operations.overdue_service import run_overdue_scan
 from app.schemas.dashboard import (
     DashboardSummaryResponse,
     EmiratePresenceItem,
@@ -158,9 +159,22 @@ async def get_dashboard_summary(
     scoped_vehicles = (
         await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))
     ).all()
+    await run_overdue_scan(
+        db,
+        company_id=ctx.company.id,
+        branch_id=ctx.active_branch.id if ctx.active_branch else None,
+        actor_email=ctx.user.email,
+    )
+    await db.commit()
+
     scoped_contracts = (
         await db.scalars(apply_branch_scope(select(RentalContract), RentalContract, ctx))
     ).all()
+    overdue_returns_count = sum(
+        1
+        for c in scoped_contracts
+        if c.status == "overdue" or (c.status == "active" and c.end_date < today)
+    )
     scoped_jobs = (
         await db.scalars(apply_branch_scope(select(WorkshopJobCard), WorkshopJobCard, ctx))
     ).all()
@@ -217,6 +231,7 @@ async def get_dashboard_summary(
         available_vehicles_now=available_now,
         total_vehicles_in_scope=len(scoped_vehicles),
         open_enquiries_count=open_enquiries_count,
+        overdue_returns_count=overdue_returns_count,
         avg_enquiry_response_hours=avg_response_hours,
         emirate_distribution=emirate_distribution,
         modules=[

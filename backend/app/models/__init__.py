@@ -29,10 +29,12 @@ from app.models.operations import (
     FinancePayment,
     FleetIncident,
     FleetVehicle,
+    OverdueAlertEvent,
     ProcurementPart,
     ProcurementPurchaseOrder,
     ProcurementSupplier,
     RentalContract,
+    UserNotificationRead,
     WorkshopJobCard,
 )
 from app.models.organization import Branch, Company, Department
@@ -82,6 +84,7 @@ __all__ = [
     "HrPayrollRun",
     "IdempotencyRecord",
     "IntegrationSyncLog",
+    "OverdueAlertEvent",
     "Permission",
     "PortalChatMessage",
     "PortalCustomer",
@@ -100,6 +103,7 @@ __all__ = [
     "User",
     "UserBranchAccess",
     "UserCompanyRole",
+    "UserNotificationRead",
     "UserSecuritySetting",
     "WorkflowSagaExecution",
     "WorkshopJobCard",

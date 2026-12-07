@@ -310,15 +310,29 @@ class RentalContractCreate(BaseModel):
     end_date: date
     deposit_aed: Decimal = Decimal("2000.00")
     handover_notes: str | None = None
+    renter_phone: str | None = None
+    pickup_datetime: datetime | None = None
+    due_return_datetime: datetime | None = None
+    portal_customer_id: UUID | None = None
 
 
 class RentalExtendRequest(BaseModel):
     new_end_date: date
+    new_due_datetime: datetime | None = None
 
 
 class RentalReturnRequest(BaseModel):
     return_notes: str = "Returned in clean condition"
     extra_charges_aed: Decimal = Decimal("0.00")
+
+
+class RentalNoteCreate(BaseModel):
+    note: str = Field(min_length=2, max_length=600)
+
+
+class RentalReminderRequest(BaseModel):
+    channel: Literal["all", "whatsapp", "sms", "portal"] = "all"
+    note: str | None = Field(default=None, max_length=400)
 
 
 class RentalContractRead(BaseModel):
@@ -342,6 +356,69 @@ class RentalContractRead(BaseModel):
     status: str
     handover_notes: str | None
     return_notes: str | None
+    renter_phone: str | None = None
+    pickup_datetime: datetime | None = None
+    due_return_datetime: datetime | None = None
+    actual_returned_at: datetime | None = None
+    extension_count: int = 0
+    tracker_notes: list[dict] = []
+    portal_customer_id: UUID | None = None
+    estimated_late_fee_aed: Decimal = Decimal("0.00")
+
+
+class RentalTrackerTimelineEvent(BaseModel):
+    event_type: str
+    label: str
+    timestamp: datetime
+    detail: str | None = None
+
+
+class RentalTrackerItem(BaseModel):
+    id: UUID
+    contract_number: str
+    company_id: UUID
+    branch_id: UUID
+    branch_code: str
+    branch_name: str
+    customer_id: UUID
+    renter_name: str
+    renter_phone: str | None = None
+    phone_masked: bool = False
+    driver_name: str
+    vehicle_id: UUID
+    vehicle_label: str
+    plate_number: str
+    vehicle_category: str
+    vehicle_colour: str | None = None
+    vehicle_slug: str
+    pickup_datetime: datetime
+    due_return_datetime: datetime
+    actual_returned_at: datetime | None = None
+    days_delta: int
+    hours_delta: float
+    status_bucket: Literal["on_time", "due_today", "overdue", "returned"]
+    contract_status: str
+    daily_rate_aed: Decimal
+    deposit_aed: Decimal
+    total_aed: Decimal
+    estimated_late_fee_aed: Decimal
+    extension_count: int = 0
+    tracker_notes: list[dict] = []
+    timeline: list[RentalTrackerTimelineEvent] = []
+
+
+class RentalTrackerKpis(BaseModel):
+    out_now: int
+    due_today: int
+    overdue: int
+    returned_this_week: int
+
+
+class RentalTrackerResponse(BaseModel):
+    items: list[RentalTrackerItem]
+    total: int
+    kpis: RentalTrackerKpis
+    late_fee_policy: str
 
 
 # --- Finance ---

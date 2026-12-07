@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, AlertTriangle, Bell, Info, Languages, Search, Sparkles, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, Bell, Check, CheckCheck, Info, Languages, Search, Sparkles, X } from "lucide-react";
 import { useAuth } from "../app/AuthContext";
 import { useLanguage } from "../app/LanguageContext";
 import { apiRequest } from "../lib/api";
@@ -31,11 +31,13 @@ interface NotificationItem {
   title: string;
   detail: string;
   route: string;
+  is_read?: boolean;
 }
 
 interface NotificationsResponse {
   company_code: string;
   total: number;
+  unread_count?: number;
   items: NotificationItem[];
 }
 
@@ -264,6 +266,7 @@ export function NotificationBell() {
   const { t } = useLanguage();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const seenEnquiryIdsRef = useRef<Set<string> | null>(null);
@@ -278,17 +281,39 @@ export function NotificationBell() {
     refetchInterval: () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? false : 15000),
   });
 
+  const markReadMut = useMutation({
+    mutationFn: (notifId: string) =>
+      apiRequest(`/notifications/${encodeURIComponent(notifId)}/read`, {
+        method: "POST",
+        tenant: { accessToken, companyId, branchId },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
+    },
+  });
+
+  const markAllMut = useMutation({
+    mutationFn: () =>
+      apiRequest("/notifications/read-all", {
+        method: "POST",
+        tenant: { accessToken, companyId, branchId },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
+    },
+  });
+
   useEffect(() => {
     const list = data?.items ?? [];
-    const enquiryItems = list.filter((i) => i.type === "portal_enquiry");
+    const alertItems = list.filter((i) => i.type === "portal_enquiry" || i.type === "overdue_rental");
     if (seenEnquiryIdsRef.current === null) {
-      seenEnquiryIdsRef.current = new Set(enquiryItems.map((i) => i.id));
+      seenEnquiryIdsRef.current = new Set(alertItems.map((i) => i.id));
       return;
     }
-    for (const item of enquiryItems) {
-      if (!seenEnquiryIdsRef.current.has(item.id)) {
+    for (const item of alertItems) {
+      if (!seenEnquiryIdsRef.current.has(item.id) && !item.is_read) {
         seenEnquiryIdsRef.current.add(item.id);
-        showToast({ variant: "info", title: item.title, message: item.detail });
+        showToast({ variant: item.severity === "critical" ? "warning" : "info", title: item.title, message: item.detail });
       }
     }
   }, [data, showToast]);
@@ -311,7 +336,8 @@ export function NotificationBell() {
   }, []);
 
   const items = data?.items ?? [];
-  const criticalCount = items.filter((i) => i.severity === "critical").length;
+  const unreadCount = data?.unread_count ?? items.filter((i) => !i.is_read).length;
+  const criticalCount = items.filter((i) => !i.is_read && i.severity === "critical").length;
 
   return (
     <div ref={containerRef} className="relative">
@@ -319,18 +345,18 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label={t("notif.aria", { count: items.length })}
+        aria-label={t("notif.aria", { count: unreadCount })}
         className="relative inline-flex items-center justify-center rounded-lg border border-slate-800 bg-navy-900 p-2 text-slate-300 hover:border-slate-700 hover:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
       >
         <Bell className="h-4 w-4" />
-        {items.length > 0 && (
+        {unreadCount > 0 && (
           <span
             dir="ltr"
             className={`absolute -top-1.5 -end-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ${
               criticalCount > 0 ? "bg-rose-500" : "bg-amber-500"
             }`}
           >
-            {items.length > 9 ? "9+" : items.length}
+            {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
       </button>
@@ -341,11 +367,24 @@ export function NotificationBell() {
           aria-label="Operations notifications"
           className="absolute end-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-700 bg-navy-900 shadow-2xl z-50 overflow-hidden"
         >
-          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
+          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 gap-2">
             <span className="text-xs font-semibold text-white">
-              {t("notif.title", { count: items.length })}
+              {t("notif.title", { count: unreadCount })}
             </span>
-            <span dir="ltr" className="font-mono text-[10px] text-slate-400">{data?.company_code ?? ""}</span>
+            <div className="flex items-center gap-2">
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => markAllMut.mutate()}
+                  disabled={markAllMut.isPending}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-navy-950 px-2 py-0.5 text-[10px] text-gold-300 hover:border-gold-500/50"
+                >
+                  <CheckCheck className="h-3 w-3" />
+                  {t("notif.markAllRead")}
+                </button>
+              )}
+              <span dir="ltr" className="font-mono text-[10px] text-slate-400">{data?.company_code ?? ""}</span>
+            </div>
           </div>
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/80">
             {items.length === 0 ? (
@@ -367,21 +406,38 @@ export function NotificationBell() {
                       ? "text-amber-400"
                       : "text-sky-400";
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setOpen(false);
-                      navigate(item.route);
-                    }}
-                    className="w-full flex items-start gap-2.5 px-4 py-3 text-start hover:bg-navy-950/70 transition-colors"
+                    className={`flex items-start gap-2 px-4 py-3 transition-colors ${
+                      item.is_read ? "opacity-60" : "bg-navy-950/30"
+                    }`}
                   >
-                    <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${iconCls}`} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-white">{item.title}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">{item.detail}</p>
-                    </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!item.is_read) markReadMut.mutate(item.id);
+                        setOpen(false);
+                        navigate(item.route);
+                      }}
+                      className="flex-1 flex items-start gap-2.5 text-start hover:text-gold-300"
+                    >
+                      <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${iconCls}`} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-white">{item.title}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{item.detail}</p>
+                      </div>
+                    </button>
+                    {!item.is_read && (
+                      <button
+                        type="button"
+                        aria-label={`Mark ${item.title} read`}
+                        onClick={() => markReadMut.mutate(item.id)}
+                        className="rounded border border-slate-700 p-1 text-slate-400 hover:text-emerald-300"
+                      >
+                        <Check className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
                 );
               })
             )}

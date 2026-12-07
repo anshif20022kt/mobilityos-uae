@@ -15,10 +15,13 @@ from app.models.operations import (
     CrmCustomer,
     FinanceInvoice,
     FleetVehicle,
+    OverdueAlertEvent,
     RentalContract,
+    UserNotificationRead,
 )
 from app.models.portal import PortalCustomer, PortalEnquiry
 from app.modules.operations.helpers import apply_branch_scope, apply_optional_branch_scope
+from app.modules.operations.overdue_service import run_overdue_scan
 
 router = APIRouter(tags=["Workspace Search & Alerts"])
 
@@ -165,7 +168,7 @@ async def global_search(
     return {"query": q, "company_code": ctx.company.code, "total": len(results), "results": results}
 
 
-@router.get("/notifications", summary="Scoped compliance expiry, overdue AR & approval alerts")
+@router.get("/notifications", summary="Scoped compliance expiry, overdue AR, rental & approval alerts")
 async def get_notifications(
     ctx: TenantContext = Depends(get_tenant_context),
     db: AsyncSession = Depends(get_db),
@@ -173,6 +176,33 @@ async def get_notifications(
     today = date.today()
     horizon_45 = today + timedelta(days=45)
     alerts: list[dict[str, Any]] = []
+
+    if ctx.has_permission("rentals:read"):
+        await run_overdue_scan(
+            db,
+            company_id=ctx.company.id,
+            branch_id=ctx.active_branch.id if ctx.active_branch else None,
+            actor_email=ctx.user.email,
+        )
+        await db.commit()
+        ov_events = (
+            await db.scalars(
+                apply_branch_scope(select(OverdueAlertEvent), OverdueAlertEvent, ctx)
+                .order_by(desc(OverdueAlertEvent.created_at))
+                .limit(10)
+            )
+        ).all()
+        for ov in ov_events:
+            alerts.append(
+                {
+                    "id": f"overdue-{ov.id}",
+                    "type": "overdue_rental",
+                    "severity": "critical" if ov.stage in ("overdue_1h", "escalated_24h") else "warning",
+                    "title": f"Rental Alert ({ov.stage.replace('_', ' ').title()})",
+                    "detail": ov.message_en,
+                    "route": "/rentals?tab=tracker&status=overdue" if "overdue" in ov.stage or "escalated" in ov.stage else "/rentals?tab=tracker",
+                }
+            )
 
     if ctx.has_permission("portal:read"):
         open_enqs = (
@@ -314,4 +344,62 @@ async def get_notifications(
                 }
             )
 
-    return {"company_code": ctx.company.code, "total": len(alerts), "items": alerts[:25]}
+    read_keys = set(
+        (
+            await db.scalars(
+                select(UserNotificationRead.notification_key).where(UserNotificationRead.user_id == ctx.user.id)
+            )
+        ).all()
+    )
+    final_items = alerts[:25]
+    for item in final_items:
+        item["is_read"] = item["id"] in read_keys
+
+    return {
+        "company_code": ctx.company.code,
+        "total": len(alerts),
+        "unread_count": sum(1 for item in final_items if not item["is_read"]),
+        "items": final_items,
+    }
+
+
+@router.post("/notifications/{notification_key}/read", summary="Mark a notification read for current user")
+async def mark_notification_read(
+    notification_key: str,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    existing = await db.scalar(
+        select(UserNotificationRead).where(
+            UserNotificationRead.user_id == ctx.user.id,
+            UserNotificationRead.notification_key == notification_key[:128],
+        )
+    )
+    if existing is None:
+        db.add(UserNotificationRead(user_id=ctx.user.id, notification_key=notification_key[:128]))
+        await db.commit()
+    return {"status": "ok", "notification_key": notification_key}
+
+
+@router.post("/notifications/read-all", summary="Mark all currently scoped notifications read for current user")
+async def mark_all_notifications_read(
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    current = await get_notifications(ctx=ctx, db=db)
+    existing_keys = set(
+        (
+            await db.scalars(
+                select(UserNotificationRead.notification_key).where(UserNotificationRead.user_id == ctx.user.id)
+            )
+        ).all()
+    )
+    marked = 0
+    for item in current["items"]:
+        key = item["id"][:128]
+        if key not in existing_keys:
+            db.add(UserNotificationRead(user_id=ctx.user.id, notification_key=key))
+            existing_keys.add(key)
+            marked += 1
+    await db.commit()
+    return {"status": "ok", "marked_count": marked}

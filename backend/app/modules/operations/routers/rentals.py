@@ -1,4 +1,7 @@
-from datetime import UTC, date, datetime, timedelta
+import csv
+import io
+import urllib.parse
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -15,6 +18,7 @@ from app.models.operations import (
     CrmCustomer,
     FinanceInvoice,
     FleetVehicle,
+    OverdueAlertEvent,
     RentalContract,
     WorkshopJobCard,
 )
@@ -28,14 +32,27 @@ from app.modules.operations.availability import (
     matches_category_filter,
 )
 from app.modules.operations.helpers import apply_branch_scope
+from app.modules.operations.overdue_service import (
+    compute_estimated_late_fee,
+    effective_due_datetime,
+    late_fee_policy_description,
+    run_overdue_scan,
+)
 from app.modules.operations.schemas import (
     AvailableVehiclesResponse,
     RentalContractCreate,
     RentalContractRead,
     RentalExtendRequest,
+    RentalNoteCreate,
+    RentalReminderRequest,
     RentalReturnRequest,
+    RentalTrackerItem,
+    RentalTrackerKpis,
+    RentalTrackerResponse,
+    RentalTrackerTimelineEvent,
     VehicleAvailabilityCalendarResponse,
 )
+from app.modules.portal.security import slugify_model_name
 from app.services.audit_service import record_audit_event
 from app.services.pdf_export import generate_enterprise_pdf
 
@@ -47,6 +64,13 @@ async def rentals_summary(
     ctx: TenantContext = Depends(require_permission("rentals:read")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    await run_overdue_scan(
+        db,
+        company_id=ctx.company.id,
+        branch_id=ctx.active_branch.id if ctx.active_branch else None,
+        actor_email=ctx.user.email,
+    )
+    await db.commit()
     contracts = (await db.scalars(apply_branch_scope(select(RentalContract), RentalContract, ctx))).all()
     today = date.today()
     overdue = [c for c in contracts if c.status == "overdue" or (c.status == "active" and c.end_date < today)]
@@ -58,6 +82,370 @@ async def rentals_summary(
         "contracted_revenue_aed": round(sum(float(c.total_aed) for c in contracts), 2),
         "deposits_held_aed": round(sum(float(c.deposit_aed) for c in contracts if c.status in ("active", "overdue")), 2),
     }
+
+
+def _mask_phone(phone: str | None) -> str | None:
+    if not phone:
+        return None
+    cleaned = phone.strip()
+    if len(cleaned) <= 4:
+        return "****"
+    return f"{cleaned[:4]} ** *** {cleaned[-4:]}"
+
+
+def _classify_tracker_bucket(
+    contract: RentalContract, now_dt: datetime
+) -> tuple[Literal["on_time", "due_today", "overdue", "returned"], datetime, int, float]:
+    due_dt = effective_due_datetime(contract)
+    if contract.status == "completed":
+        ret_dt = contract.actual_returned_at or datetime.combine(contract.end_date, time(10, 0), tzinfo=UTC)
+        days_diff = (due_dt.date() - ret_dt.date()).days
+        hours_diff = round((due_dt - ret_dt).total_seconds() / 3600.0, 1)
+        return "returned", due_dt, days_diff, hours_diff
+
+    diff_hours = round((due_dt - now_dt).total_seconds() / 3600.0, 1)
+    days_diff = (due_dt.date() - now_dt.date()).days
+    if contract.status == "overdue" or diff_hours <= -1.0:
+        return "overdue", due_dt, days_diff, diff_hours
+    if due_dt.date() == now_dt.date() or 0.0 <= diff_hours <= 24.0:
+        if due_dt.date() == now_dt.date():
+            return "due_today", due_dt, days_diff, diff_hours
+    return "on_time", due_dt, days_diff, diff_hours
+
+
+@router.get("/tracker", response_model=RentalTrackerResponse, summary="Live Rental Tracker with overdue & timeline")
+async def rental_tracker(
+    status_filter: Literal["", "on_time", "due_today", "overdue", "returned"] = Query(default="", alias="status"),
+    branch_id: UUID | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    q: str | None = Query(default=None),
+    ctx: TenantContext = Depends(require_permission("rentals:read")),
+    db: AsyncSession = Depends(get_db),
+) -> RentalTrackerResponse:
+    now_dt = datetime.now(UTC)
+    await run_overdue_scan(
+        db,
+        now=now_dt,
+        company_id=ctx.company.id,
+        branch_id=ctx.active_branch.id if ctx.active_branch else None,
+        actor_email=ctx.user.email,
+    )
+    await db.commit()
+
+    stmt = apply_branch_scope(select(RentalContract), RentalContract, ctx)
+    if branch_id:
+        stmt = stmt.where(RentalContract.branch_id == branch_id)
+    if date_from:
+        stmt = stmt.where(RentalContract.end_date >= date_from)
+    if date_to:
+        stmt = stmt.where(RentalContract.start_date <= date_to)
+    contracts = (await db.scalars(stmt.order_by(desc(RentalContract.created_at)))).all()
+
+    veh_ids = list({c.vehicle_id for c in contracts})
+    cust_ids = list({c.customer_id for c in contracts})
+    br_ids = list({c.branch_id for c in contracts})
+    cnt_ids = [c.id for c in contracts]
+
+    vehicles = {v.id: v for v in (await db.scalars(select(FleetVehicle).where(FleetVehicle.id.in_(veh_ids)))).all()} if veh_ids else {}
+    customers = {c.id: c for c in (await db.scalars(select(CrmCustomer).where(CrmCustomer.id.in_(cust_ids)))).all()} if cust_ids else {}
+    branches = {b.id: b for b in (await db.scalars(select(Branch).where(Branch.id.in_(br_ids)))).all()} if br_ids else {}
+    alerts = (
+        await db.scalars(select(OverdueAlertEvent).where(OverdueAlertEvent.contract_id.in_(cnt_ids)))
+    ).all() if cnt_ids else []
+    alerts_by_cnt: dict[UUID, list[OverdueAlertEvent]] = {}
+    for al in alerts:
+        alerts_by_cnt.setdefault(al.contract_id, []).append(al)
+
+    can_view_phone = ctx.has_permission("crm:read")
+    needle = q.strip().lower() if q and q.strip() else ""
+    week_ago = now_dt - timedelta(days=7)
+
+    all_items: list[RentalTrackerItem] = []
+    out_now = due_today_cnt = overdue_cnt = returned_week = 0
+
+    for c in contracts:
+        veh = vehicles.get(c.vehicle_id)
+        cust = customers.get(c.customer_id)
+        br = branches.get(c.branch_id)
+        bucket, due_dt, days_delta, hours_delta = _classify_tracker_bucket(c, now_dt)
+
+        if bucket in ("on_time", "due_today", "overdue"):
+            out_now += 1
+        if bucket == "due_today":
+            due_today_cnt += 1
+        elif bucket == "overdue":
+            overdue_cnt += 1
+        elif bucket == "returned":
+            ret_ts = c.actual_returned_at or datetime.combine(c.end_date, time(10, 0), tzinfo=UTC)
+            if ret_ts >= week_ago:
+                returned_week += 1
+
+        raw_phone = c.renter_phone or (cust.phone if cust else None)
+        shown_phone = raw_phone if can_view_phone else _mask_phone(raw_phone)
+        pickup_dt = c.pickup_datetime or datetime.combine(c.start_date, time(9, 0), tzinfo=UTC)
+        late_fee = (
+            c.estimated_late_fee_aed
+            if c.status == "completed"
+            else compute_estimated_late_fee(c.daily_rate_aed, due_dt, now_dt)
+        )
+
+        timeline: list[RentalTrackerTimelineEvent] = [
+            RentalTrackerTimelineEvent(
+                event_type="pickup",
+                label="Handover & Pickup",
+                timestamp=pickup_dt,
+                detail=f"Driver: {c.driver_name} ({c.driver_license_no})",
+            )
+        ]
+        for al in sorted(alerts_by_cnt.get(c.id, []), key=lambda x: x.created_at):
+            timeline.append(
+                RentalTrackerTimelineEvent(
+                    event_type=f"alert:{al.stage}",
+                    label=al.stage.replace("_", " ").title(),
+                    timestamp=al.created_at,
+                    detail=al.message_en,
+                )
+            )
+        for note_item in c.tracker_notes or []:
+            ts_raw = note_item.get("created_at")
+            try:
+                ts_val = datetime.fromisoformat(ts_raw) if ts_raw else now_dt
+            except ValueError:
+                ts_val = now_dt
+            timeline.append(
+                RentalTrackerTimelineEvent(
+                    event_type=note_item.get("type", "note"),
+                    label=note_item.get("actor_name") or note_item.get("actor_email") or "Coordinator",
+                    timestamp=ts_val,
+                    detail=note_item.get("note"),
+                )
+            )
+        if c.status == "completed" and c.actual_returned_at:
+            timeline.append(
+                RentalTrackerTimelineEvent(
+                    event_type="returned",
+                    label="Vehicle Returned & Invoiced",
+                    timestamp=c.actual_returned_at,
+                    detail=c.return_notes,
+                )
+            )
+        timeline.sort(key=lambda x: x.timestamp)
+
+        veh_label = f"{veh.year} {veh.make} {veh.model}" if veh else "Fleet Unit"
+        renter_name = cust.name if cust else c.driver_name
+
+        if status_filter and bucket != status_filter:
+            continue
+        if needle:
+            hay = " ".join(
+                filter(
+                    None,
+                    [
+                        c.contract_number,
+                        renter_name,
+                        c.driver_name,
+                        veh.plate_number if veh else "",
+                        veh_label,
+                        br.code if br else "",
+                    ],
+                )
+            ).lower()
+            if needle not in hay:
+                continue
+
+        all_items.append(
+            RentalTrackerItem(
+                id=c.id,
+                contract_number=c.contract_number,
+                company_id=c.company_id,
+                branch_id=c.branch_id,
+                branch_code=br.code if br else "",
+                branch_name=br.name if br else "",
+                customer_id=c.customer_id,
+                renter_name=renter_name,
+                renter_phone=shown_phone,
+                phone_masked=not can_view_phone,
+                driver_name=c.driver_name,
+                vehicle_id=c.vehicle_id,
+                vehicle_label=veh_label,
+                plate_number=veh.plate_number if veh else "",
+                vehicle_category=veh.category if veh else "sedan",
+                vehicle_colour=veh.colour if veh else None,
+                vehicle_slug=slugify_model_name(veh.model) if veh else "",
+                pickup_datetime=pickup_dt,
+                due_return_datetime=due_dt,
+                actual_returned_at=c.actual_returned_at,
+                days_delta=days_delta,
+                hours_delta=hours_delta,
+                status_bucket=bucket,
+                contract_status=c.status,
+                daily_rate_aed=c.daily_rate_aed,
+                deposit_aed=c.deposit_aed,
+                total_aed=c.total_aed,
+                estimated_late_fee_aed=late_fee,
+                extension_count=c.extension_count,
+                tracker_notes=list(c.tracker_notes or []),
+                timeline=timeline,
+            )
+        )
+
+    return RentalTrackerResponse(
+        items=all_items,
+        total=len(all_items),
+        kpis=RentalTrackerKpis(
+            out_now=out_now,
+            due_today=due_today_cnt,
+            overdue=overdue_cnt,
+            returned_this_week=returned_week,
+        ),
+        late_fee_policy=late_fee_policy_description(),
+    )
+
+
+@router.get("/tracker/export/csv", summary="Export scoped rental tracker rows as CSV")
+async def export_tracker_csv(
+    status_filter: Literal["", "on_time", "due_today", "overdue", "returned"] = Query(default="", alias="status"),
+    branch_id: UUID | None = Query(default=None),
+    ctx: TenantContext = Depends(require_permission("rentals:read")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    data = await rental_tracker(status_filter=status_filter, branch_id=branch_id, ctx=ctx, db=db)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Contract #", "Renter", "Phone", "Vehicle", "Plate", "Branch", "Pickup", "Due Return", "Status", "Late Fee AED", "Total AED"])
+    for it in data.items:
+        w.writerow(
+            [
+                it.contract_number,
+                it.renter_name,
+                it.renter_phone or "",
+                it.vehicle_label,
+                it.plate_number,
+                it.branch_code,
+                it.pickup_datetime.isoformat(),
+                it.due_return_datetime.isoformat(),
+                it.status_bucket,
+                str(it.estimated_late_fee_aed),
+                str(it.total_aed),
+            ]
+        )
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="mobilityos-rental-tracker.csv"'},
+    )
+
+
+@router.post("/contracts/{contract_id}/reminder", summary="Dispatch bilingual reminder & generate WhatsApp/SMS links")
+async def send_contract_reminder(
+    contract_id: UUID,
+    payload: RentalReminderRequest,
+    ctx: TenantContext = Depends(require_permission("rentals:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    contract = await db.scalar(
+        apply_branch_scope(select(RentalContract).where(RentalContract.id == contract_id), RentalContract, ctx)
+    )
+    if contract is None:
+        raise AppError(code="CONTRACT_NOT_FOUND", message="Rental contract not found in active scope.", status_code=404)
+
+    veh = await db.scalar(select(FleetVehicle).where(FleetVehicle.id == contract.vehicle_id))
+    cust = await db.scalar(select(CrmCustomer).where(CrmCustomer.id == contract.customer_id))
+    due_dt = effective_due_datetime(contract)
+    now_dt = datetime.now(UTC)
+    late_fee = compute_estimated_late_fee(contract.daily_rate_aed, due_dt, now_dt)
+    veh_name = f"{veh.year} {veh.make} {veh.model} ({veh.plate_number})" if veh else contract.contract_number
+
+    msg_en = (
+        f"Al Noor Mobility UAE Reminder: Contract {contract.contract_number} ({veh_name}) "
+        f"is due on {due_dt.strftime('%Y-%m-%d %H:%M UTC')}."
+    )
+    msg_ar = (
+        f"تذكير النور للتنقل الإمارات: العقد {contract.contract_number} ({veh_name}) "
+        f"مستحق الإرجاع في {due_dt.strftime('%Y-%m-%d %H:%M')}."
+    )
+    if late_fee > 0:
+        msg_en += f" Current estimated late fee: AED {late_fee:.2f}."
+        msg_ar += f" رسوم التأخير المقدرة حالياً: {late_fee:.2f} درهم."
+
+    phone_digits = "".join(ch for ch in (contract.renter_phone or (cust.phone if cust else "") or "") if ch.isdigit())
+    wa_url = f"https://wa.me/{phone_digits}?text={urllib.parse.quote(msg_en)}" if phone_digits else f"https://wa.me/?text={urllib.parse.quote(msg_en)}"
+
+    notes = list(contract.tracker_notes or [])
+    notes.append(
+        {
+            "type": "reminder",
+            "actor_email": ctx.user.email,
+            "actor_name": ctx.user.full_name,
+            "note": payload.note or f"Reminder dispatched via {payload.channel}",
+            "created_at": now_dt.isoformat(),
+        }
+    )
+    contract.tracker_notes = notes
+
+    await record_audit_event(
+        db,
+        action="rentals:reminder_sent",
+        resource_type="rental_contract",
+        resource_id=contract.id,
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        branch_id=contract.branch_id,
+        after_state={"contract_number": contract.contract_number, "channel": payload.channel},
+    )
+    await db.commit()
+    return {
+        "contract_id": str(contract.id),
+        "contract_number": contract.contract_number,
+        "message_en": msg_en,
+        "message_ar": msg_ar,
+        "whatsapp_url": wa_url,
+        "sms_text": f"{msg_en}\n{msg_ar}",
+    }
+
+
+@router.post("/contracts/{contract_id}/note", response_model=RentalContractRead, summary="Log coordinator note on rental timeline")
+async def add_contract_note(
+    contract_id: UUID,
+    payload: RentalNoteCreate,
+    ctx: TenantContext = Depends(require_permission("rentals:write")),
+    db: AsyncSession = Depends(get_db),
+) -> RentalContractRead:
+    contract = await db.scalar(
+        apply_branch_scope(select(RentalContract).where(RentalContract.id == contract_id), RentalContract, ctx)
+    )
+    if contract is None:
+        raise AppError(code="CONTRACT_NOT_FOUND", message="Rental contract not found in active scope.", status_code=404)
+
+    now_dt = datetime.now(UTC)
+    notes = list(contract.tracker_notes or [])
+    notes.append(
+        {
+            "type": "note",
+            "actor_email": ctx.user.email,
+            "actor_name": ctx.user.full_name,
+            "note": payload.note.strip(),
+            "created_at": now_dt.isoformat(),
+        }
+    )
+    contract.tracker_notes = notes
+
+    await record_audit_event(
+        db,
+        action="rentals:tracker_note_logged",
+        resource_type="rental_contract",
+        resource_id=contract.id,
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        branch_id=contract.branch_id,
+        after_state={"contract_number": contract.contract_number, "note": payload.note.strip()[:120]},
+    )
+    await db.commit()
+    await db.refresh(contract)
+    return RentalContractRead.model_validate(contract)
 
 
 @router.get("/contracts", response_model=list[RentalContractRead])
@@ -148,6 +536,10 @@ async def create_contract(
         paid_aed=payload.deposit_aed,
         status="active",
         handover_notes=payload.handover_notes,
+        renter_phone=payload.renter_phone or cust.phone,
+        pickup_datetime=payload.pickup_datetime or datetime.combine(payload.start_date, time(9, 0), tzinfo=UTC),
+        due_return_datetime=payload.due_return_datetime or datetime.combine(payload.end_date, time(10, 0), tzinfo=UTC),
+        portal_customer_id=payload.portal_customer_id,
     )
     veh.status = "rented"
     db.add(contract)
@@ -185,12 +577,26 @@ async def extend_contract(
         raise AppError(code="INVALID_EXTENSION_DATE", message="new_end_date must be after current end_date.", status_code=400)
 
     contract.end_date = payload.new_end_date
+    contract.due_return_datetime = payload.new_due_datetime or datetime.combine(payload.new_end_date, time(10, 0), tzinfo=UTC)
+    contract.extension_count = (contract.extension_count or 0) + 1
     days = (contract.end_date - contract.start_date).days
     contract.subtotal_aed = (contract.daily_rate_aed * Decimal(days)).quantize(Decimal("0.01"))
     contract.vat_amount_aed = (contract.subtotal_aed * (ctx.company.vat_rate / Decimal("100.00"))).quantize(Decimal("0.01"))
     contract.total_aed = contract.subtotal_aed + contract.vat_amount_aed
-    if contract.status == "overdue" and contract.end_date >= date.today():
+    if contract.status == "overdue" and contract.due_return_datetime >= datetime.now(UTC):
         contract.status = "active"
+        contract.estimated_late_fee_aed = Decimal("0.00")
+    notes = list(contract.tracker_notes or [])
+    notes.append(
+        {
+            "type": "extended",
+            "actor_email": ctx.user.email,
+            "actor_name": ctx.user.full_name,
+            "note": f"Extended to {payload.new_end_date.isoformat()}",
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+    )
+    contract.tracker_notes = notes
 
     await record_audit_event(
         db,
@@ -233,6 +639,7 @@ async def return_contract_vehicle(
         contract.total_aed = contract.subtotal_aed + contract.vat_amount_aed
 
     contract.status = "completed"
+    contract.actual_returned_at = datetime.now(UTC)
     contract.return_notes = payload.return_notes
 
     # Generate customer tax invoice linked to contract (local_pending_odoo)

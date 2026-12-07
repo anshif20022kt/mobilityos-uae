@@ -49,6 +49,7 @@ class DashboardSummaryResponse(BaseModel):
     available_vehicles_now: int = 0
     total_vehicles_in_scope: int = 0
     open_enquiries_count: int = 0
+    overdue_returns_count: int = 0
     avg_enquiry_response_hours: float | None = None
     emirate_distribution: list[EmiratePresenceItem]
     modules: list[PlatformModuleStatus]

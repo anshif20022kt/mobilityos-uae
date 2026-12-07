@@ -2,7 +2,17 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -129,6 +139,54 @@ class RentalContract(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(24), default="active", index=True, nullable=False)
     handover_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     return_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    renter_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pickup_datetime: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    due_return_datetime: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    actual_returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    extension_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    tracker_notes: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    portal_customer_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("portal_customers.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    estimated_late_fee_aed: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"), nullable=False)
+
+
+class OverdueAlertEvent(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "overdue_alert_events"
+    __table_args__ = (UniqueConstraint("contract_id", "stage", name="uq_overdue_alert_contract_stage"),)
+
+    company_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    branch_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("branches.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    contract_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("rental_contracts.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    stage: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    estimated_late_fee_aed: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"), nullable=False)
+    message_en: Mapped[str] = mapped_column(Text, nullable=False)
+    message_ar: Mapped[str] = mapped_column(Text, nullable=False)
+    notified_admin_user_ids: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    portal_customer_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("portal_customers.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    approval_request_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+
+
+class UserNotificationRead(Base, UUIDPrimaryKeyMixin):
+    __tablename__ = "user_notification_reads"
+    __table_args__ = (UniqueConstraint("user_id", "notification_key", name="uq_user_notif_read_key"),)
+
+    user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    notification_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 class ProcurementSupplier(Base, UUIDPrimaryKeyMixin, TimestampMixin):

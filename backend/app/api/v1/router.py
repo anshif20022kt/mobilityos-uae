@@ -6,6 +6,7 @@ from app.api.v1 import (
     auth,
     dashboard,
     health,
+    internal_automation,
     organization,
     public,
     security,
@@ -52,3 +53,4 @@ api_router.include_router(integrations_router)
 api_router.include_router(workspace.router)
 api_router.include_router(portal_router)
 api_router.include_router(customer_desk_router)
+api_router.include_router(internal_automation.router)

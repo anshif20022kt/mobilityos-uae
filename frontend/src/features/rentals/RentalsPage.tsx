@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { AlertCircle, Car, FileDown, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
+import { AlertCircle, CalendarClock, Car, FileDown, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
@@ -11,6 +11,7 @@ import { API_BASE_URL, ApiError, apiRequest } from "../../lib/api";
 import { downloadAuthorizedPdf, downloadCsv } from "../../lib/validation";
 import type { AvailableVehicleItem, Branch } from "../../types/api";
 import { AvailableCarsTab } from "./AvailableCarsTab";
+import { RentalTrackerTab } from "./RentalTrackerTab";
 
 interface RentalContract {
   id: string;
@@ -34,7 +35,9 @@ export function RentalsPage() {
   const { t, isRtl } = useLanguage();
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get("tab") === "available" ? "available" : "agreements";
+  const tabParam = searchParams.get("tab");
+  const activeTab: "available" | "agreements" | "tracker" =
+    tabParam === "available" ? "available" : tabParam === "tracker" ? "tracker" : "agreements";
   const tenant = { accessToken, companyId, branchId };
   const [showCreate, setShowCreate] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -89,9 +92,9 @@ export function RentalsPage() {
 
   const availVehicles = vehicles.filter((v) => v.status === "available");
 
-  const setActiveTab = (tab: "available" | "agreements") => {
+  const setActiveTab = (tab: "available" | "agreements" | "tracker") => {
     const next = new URLSearchParams(searchParams);
-    if (tab === "available") next.set("tab", "available");
+    if (tab === "available" || tab === "tracker") next.set("tab", tab);
     else next.delete("tab");
     setSearchParams(next, { replace: true });
   };
@@ -239,6 +242,17 @@ export function RentalsPage() {
         >
           <FileSpreadsheet className="h-3.5 w-3.5" /> {t("rentals.tab.agreements")}
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("tracker")}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            activeTab === "tracker"
+              ? "bg-gold-500 text-navy-950"
+              : "border border-slate-800 bg-navy-900 text-slate-300 hover:text-white"
+          }`}
+        >
+          <CalendarClock className="h-3.5 w-3.5" /> {t("rentals.tab.tracker")}
+        </button>
       </div>
 
       {activeTab === "available" ? (
@@ -247,6 +261,12 @@ export function RentalsPage() {
           branches={branches}
           canBook={hasPermission("rentals:write")}
           onBookNow={handleBookFromAvailability}
+        />
+      ) : activeTab === "tracker" ? (
+        <RentalTrackerTab
+          tenant={tenant}
+          branches={branches}
+          canManage={hasPermission("rentals:write")}
         />
       ) : (
       <>
