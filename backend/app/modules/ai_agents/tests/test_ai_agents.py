@@ -10,7 +10,7 @@ async def test_release_15_ai_agents_rbac_rag_ml_and_integrations(client: AsyncCl
     reem = await login_and_get_headers(client, "reem.almansoori@alnoor.ae", "Sharjah123!")
 
     agents = (await client.get("/api/v1/ai/agents", headers=tariq)).json()
-    assert len(agents) == 6
+    assert len(agents) == 7
 
     # Finance Agent invocation creates human approval request for overdue invoice, never auto-pays
     fin_run = await client.post(

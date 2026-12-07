@@ -17,7 +17,10 @@ from app.models.operations import FleetVehicle, RentalContract, WorkshopJobCard
 from app.models.portal import PortalEnquiry
 from app.modules.operations.availability import evaluate_vehicle_availability
 from app.modules.operations.helpers import apply_branch_scope, apply_optional_branch_scope
-from app.modules.operations.overdue_service import compute_estimated_late_fee
+from app.modules.operations.overdue_service import (
+    compute_estimated_late_fee,
+    effective_due_datetime,
+)
 
 
 def _ml_maintenance_risk_scores(vehicles: list[FleetVehicle], jobs: list[WorkshopJobCard]) -> list[dict[str, Any]]:
@@ -346,7 +349,8 @@ async def answer_fleet_copilot(ctx: TenantContext, db: AsyncSession, question: s
             contracts = (await db.scalars(apply_branch_scope(select(RentalContract), RentalContract, ctx))).all()
             overdue = [c for c in contracts if c.status == "overdue" or (c.status == "active" and c.end_date < today)]
             due_soon = [c for c in contracts if c.status == "active" and today <= c.end_date <= today + timedelta(days=2)]
-            total_fees = sum(float(compute_estimated_late_fee(c, today=today)) for c in overdue)
+            now_dt = datetime.now(UTC)
+            total_fees = sum(float(compute_estimated_late_fee(c.daily_rate_aed, effective_due_datetime(c), now_dt)) for c in overdue)
             citations.append("rental_contracts")
             sections.append(
                 f"Rentals & Returns ({ctx.active_branch.code if ctx.active_branch else 'All Branches'}): "

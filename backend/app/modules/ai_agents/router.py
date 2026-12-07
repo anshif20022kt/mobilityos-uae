@@ -46,7 +46,10 @@ from app.modules.ai_agents.r23_ai_service import (
     build_pricing_suggestions,
 )
 from app.modules.operations.helpers import apply_branch_scope, apply_optional_branch_scope
-from app.modules.operations.overdue_service import compute_estimated_late_fee
+from app.modules.operations.overdue_service import (
+    compute_estimated_late_fee,
+    effective_due_datetime,
+)
 from app.services.audit_service import record_audit_event
 
 ai_router = APIRouter(prefix="/ai", tags=["AI Business Intelligence & Agents"])
@@ -276,11 +279,12 @@ async def _run_controlled_tools(
 
     if agent_id in ("executive_intelligence", "rental_operations"):
         today = date.today()
+        now_dt = datetime.now(UTC)
         contracts = (await db.scalars(apply_branch_scope(select(RentalContract), RentalContract, ctx))).all()
         overdue = [c for c in contracts if c.status == "overdue" or (c.status == "active" and c.end_date < today)]
         due_today = [c for c in contracts if c.status == "active" and c.end_date == today]
         due_24h = [c for c in contracts if c.status == "active" and c.end_date == today + timedelta(days=1)]
-        total_late = sum(float(compute_estimated_late_fee(c, today=today)) for c in overdue)
+        total_late = sum(float(compute_estimated_late_fee(c.daily_rate_aed, effective_due_datetime(c), now_dt)) for c in overdue)
         facts["rental_operations"] = {
             "active_total": sum(1 for c in contracts if c.status in ("active", "overdue")),
             "overdue_count": len(overdue),
@@ -292,8 +296,9 @@ async def _run_controlled_tools(
         tools.extend(["tool_rental_return_tracker", "tool_overdue_fee_estimator"])
         if agent_id == "rental_operations" and overdue:
             first_rc = overdue[0]
-            app_summary = f"Escalate overdue return {first_rc.contract_number} & send EN/AR reminder (est. fee AED {compute_estimated_late_fee(first_rc, today=today):,.2f})"
-            app_amount = float(compute_estimated_late_fee(first_rc, today=today))
+            first_fee = compute_estimated_late_fee(first_rc.daily_rate_aed, effective_due_datetime(first_rc), now_dt)
+            app_summary = f"Escalate overdue return {first_rc.contract_number} & send EN/AR reminder (est. fee AED {first_fee:,.2f})"
+            app_amount = float(first_fee)
             app_res_type = "rental_contract"
             app_res_id = str(first_rc.id)
 
@@ -580,7 +585,7 @@ async def draft_predictive_maintenance_jobs(
     ctx: TenantContext = Depends(require_permission("ai:execute")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    enforce_permission(ctx, "workshop:write")
+    await enforce_permission(ctx, db, "workshop:write")
     vehicles = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
     jobs = (await db.scalars(apply_branch_scope(select(WorkshopJobCard), WorkshopJobCard, ctx))).all()
     risks = _ml_maintenance_risk_scores(vehicles, jobs)

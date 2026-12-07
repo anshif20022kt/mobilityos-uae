@@ -310,7 +310,15 @@ async def export_tracker_csv(
     ctx: TenantContext = Depends(require_permission("rentals:read")),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    data = await rental_tracker(status_filter=status_filter, branch_id=branch_id, ctx=ctx, db=db)
+    data = await rental_tracker(
+        status_filter=status_filter,
+        branch_id=branch_id,
+        date_from=None,
+        date_to=None,
+        q=None,
+        ctx=ctx,
+        db=db,
+    )
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Contract #", "Renter", "Phone", "Vehicle", "Plate", "Branch", "Pickup", "Due Return", "Status", "Late Fee AED", "Total AED"])
@@ -340,10 +348,11 @@ async def export_tracker_csv(
 @router.post("/contracts/{contract_id}/reminder", summary="Dispatch bilingual reminder & generate WhatsApp/SMS links")
 async def send_contract_reminder(
     contract_id: UUID,
-    payload: RentalReminderRequest,
+    payload: RentalReminderRequest | None = None,
     ctx: TenantContext = Depends(require_permission("rentals:write")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    req_payload = payload or RentalReminderRequest()
     contract = await db.scalar(
         apply_branch_scope(select(RentalContract).where(RentalContract.id == contract_id), RentalContract, ctx)
     )
@@ -378,7 +387,7 @@ async def send_contract_reminder(
             "type": "reminder",
             "actor_email": ctx.user.email,
             "actor_name": ctx.user.full_name,
-            "note": payload.note or f"Reminder dispatched via {payload.channel}",
+            "note": req_payload.note or f"Reminder dispatched via {req_payload.channel}",
             "created_at": now_dt.isoformat(),
         }
     )
@@ -393,7 +402,7 @@ async def send_contract_reminder(
         actor_email=ctx.user.email,
         company_id=ctx.company.id,
         branch_id=contract.branch_id,
-        after_state={"contract_number": contract.contract_number, "channel": payload.channel},
+        after_state={"contract_number": contract.contract_number, "channel": req_payload.channel},
     )
     await db.commit()
     return {

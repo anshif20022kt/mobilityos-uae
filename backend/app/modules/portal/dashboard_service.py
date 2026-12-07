@@ -240,7 +240,7 @@ async def build_portal_dashboard(
         if veh:
             specs = derive_vehicle_specs(veh)
             preferred_categories.append(specs["canonical_category"])
-            slug = slugify_model_name(veh.make, veh.model)
+            slug = slugify_model_name(veh.model)
             veh_label = f"{veh.year} {veh.make} {veh.model}"
             plate = veh.plate_number
             daily_rate = float(veh.daily_rate_aed)
@@ -466,7 +466,7 @@ async def build_portal_dashboard(
         recommended_cars.append(
             PortalRecommendedCar(
                 vehicle_id=v.id,
-                slug=slugify_model_name(v.make, v.model),
+                slug=slugify_model_name(v.model),
                 make=v.make,
                 model=v.model,
                 year=v.year,
