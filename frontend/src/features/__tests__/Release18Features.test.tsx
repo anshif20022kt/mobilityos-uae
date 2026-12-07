@@ -85,14 +85,24 @@ describe("Release 1.8 Features", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Demo accounts, one-click sign in/i)).toBeInTheDocument();
+      expect(screen.getByText(/Demo accounts/i)).toBeInTheDocument();
       expect(screen.getByText(/Group CEO \(Superadmin\)/i)).toBeInTheDocument();
       expect(screen.getByText(/Compliance Auditor \(Read-Only\)/i)).toBeInTheDocument();
+      expect(screen.getByText("Group123!")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getAllByRole("button", { name: /Quick Login/i })[0]);
+    // Show/hide password toggle works
+    const pwdInput = screen.getByLabelText(/^Password$/i) as HTMLInputElement;
+    expect(pwdInput.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: /Show password/i }));
+    expect(pwdInput.type).toBe("text");
+
+    // Clicking email autofills email & password visibly and invokes standard login(email, password)
+    fireEvent.click(screen.getByRole("button", { name: "tariq.almaktoum@alnoor.ae" }));
     await waitFor(() => {
-      expect(mockDemoLogin).toHaveBeenCalledWith("tariq.almaktoum@alnoor.ae");
+      expect((screen.getByLabelText(/Corporate Email/i) as HTMLInputElement).value).toBe("tariq.almaktoum@alnoor.ae");
+      expect(pwdInput.value).toBe("Group123!");
+      expect(mockLogin).toHaveBeenCalledWith("tariq.almaktoum@alnoor.ae", "Group123!");
     });
     unmount();
 
@@ -124,7 +134,7 @@ describe("Release 1.8 Features", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Sign in to Operations Console")).toBeInTheDocument();
-      expect(screen.queryByText(/Demo accounts, one-click sign in/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Demo accounts/i)).not.toBeInTheDocument();
     });
   });
 

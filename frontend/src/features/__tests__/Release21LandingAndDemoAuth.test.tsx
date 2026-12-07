@@ -138,7 +138,7 @@ describe("Release 2.1 Public Landing, Customer Portal, Demo Auth & Warmup", () =
       }),
     );
 
-    const { container } = wrap(
+    wrap(
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/admin/login" element={<LoginPage />} />
@@ -147,14 +147,13 @@ describe("Release 2.1 Public Landing, Customer Portal, Demo Auth & Warmup", () =
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Enter Admin Console/i }));
-    await waitFor(() => expect(screen.getByText("Demo accounts, one-click sign in")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Demo accounts")).toBeInTheDocument());
 
-    // Ensure no hardcoded demo passwords exist anywhere in rendered login panel
-    expect(container.innerHTML).not.toMatch(/Group123!|Finance123!|Dubai123!|Sharjah123!|Audit123!/);
-
-    fireEvent.click(screen.getAllByRole("button", { name: /Quick Login/i })[0]);
+    // Demo table shows all 5 columns/rows and clicking fills & logs in via normal login(email, password)
+    expect(screen.getByText("Group123!")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "tariq.almaktoum@alnoor.ae" }));
     await waitFor(() => {
-      expect(mockDemoLogin).toHaveBeenCalledWith("tariq.almaktoum@alnoor.ae");
+      expect(mockLogin).toHaveBeenCalledWith("tariq.almaktoum@alnoor.ae", "Group123!");
     });
   });
 

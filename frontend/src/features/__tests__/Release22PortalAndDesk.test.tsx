@@ -461,7 +461,7 @@ describe("Release 2.2 Customer Portal & Admin Customer Desk", () => {
     renderWithProviders(<CustomerDeskPage />, ["/customer-desk?enquiry=enq-rental-1"]);
 
     await waitFor(() => expect(screen.getAllByText(/ENQ-R-9001/i).length).toBeGreaterThanOrEqual(1));
-    expect(screen.getByText(/Talk to a human/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/Talk to a human/i)).toBeInTheDocument());
     expect(
       screen.getByText(/Operations Supervisor can approve or manage service enquiries only/i),
     ).toBeInTheDocument();
