@@ -88,7 +88,7 @@ describe("Release 2.1 Public Landing, Customer Portal, Demo Auth & Warmup", () =
       }),
     );
 
-    const { container } = wrap(
+    wrap(
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/admin/login" element={<LoginPage />} />
@@ -97,16 +97,17 @@ describe("Release 2.1 Public Landing, Customer Portal, Demo Auth & Warmup", () =
       ["/"],
     );
 
-    // Renders instantly without waiting for backend
+    // Renders 3 car rows grouped by size & scroll controls cleanly without waiting for backend
     expect(screen.getByText(/Demo environment with synthetic data\. Please do not enter personal data\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Server waking up/i)).toBeInTheDocument();
-    expect(container.querySelector(".marquee-track-ltr")).not.toBeNull();
-    expect(container.querySelector(".marquee-track-rtl")).not.toBeNull();
+    expect(screen.getAllByText(/Server waking up/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("landing-row-compact-sedan")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-row-suv-crossover")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-row-van-pickup-luxury")).toBeInTheDocument();
     expect(screen.getAllByText(/Customer portal launching soon/i).length).toBeGreaterThanOrEqual(1);
 
     // Backend wakes up -> chip transitions to Ready
     resolveHealth(new Response(JSON.stringify({ status: "ok", version: "2.1.0" }), { status: 200 }));
-    await waitFor(() => expect(screen.getByText("Ready")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("Ready").length).toBeGreaterThanOrEqual(1));
 
     // Clicking a car card navigates to #/customer/login?car=<id>
     fireEvent.click(screen.getAllByText(/Patrol Platinum V8/i)[0].closest("button")!);
