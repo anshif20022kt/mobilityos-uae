@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Calendar,
   CheckCircle2,
   FileDown,
   Fuel,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL, apiRequest } from "../../lib/api";
 import { VehicleIllustration } from "../../components/VehicleIllustration";
+import { VehicleAvailabilityCalendar } from "../../components/VehicleAvailabilityCalendar";
 import { useToast } from "../../components/ToastContext";
 import { useLanguage } from "../../app/LanguageContext";
 import type { AvailableVehicleItem, VehicleAvailabilityCalendarResponse } from "../../types/api";
@@ -27,6 +27,7 @@ interface CarDetailDrawerProps {
   tenant: { accessToken: string | null; companyId: string | null; branchId: string | null };
   canBook: boolean;
   onClose: () => void;
+  onRangeChange?: (nextStart: string, nextEnd: string) => void;
   onBookNow: (vehicle: AvailableVehicleItem) => void;
 }
 
@@ -50,6 +51,7 @@ export const CarDetailDrawer: React.FC<CarDetailDrawerProps> = ({
   tenant,
   canBook,
   onClose,
+  onRangeChange,
   onBookNow,
 }) => {
   const { t, isRtl } = useLanguage();
@@ -108,13 +110,6 @@ export const CarDetailDrawer: React.FC<CarDetailDrawerProps> = ({
     } finally {
       setDownloadingPdf(false);
     }
-  };
-
-  const dayColor = (st: "available" | "rented" | "in_workshop" | "not_rentable") => {
-    if (st === "available") return "bg-emerald-500/80 hover:bg-emerald-400";
-    if (st === "rented") return "bg-amber-500/85 hover:bg-amber-400";
-    if (st === "in_workshop") return "bg-sky-500/85 hover:bg-sky-400";
-    return "bg-rose-500/85 hover:bg-rose-400";
   };
 
   return (
@@ -263,34 +258,15 @@ export const CarDetailDrawer: React.FC<CarDetailDrawerProps> = ({
           </div>
         )}
 
-        {/* 90-Day Calendar Strip */}
-        <div className="rounded-xl border border-slate-800 bg-navy-950/60 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-              <Calendar className="h-3.5 w-3.5 text-gold-400" />
-              <span>{t("rentals.avail.calendar90")}</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-emerald-500" />{t("rentals.avail.calLegendAvail")}</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-amber-500" />{t("rentals.avail.calLegendRented")}</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-sky-500" />{t("rentals.avail.calLegendWorkshop")}</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-rose-500" />{t("rentals.avail.calLegendHold")}</span>
-            </div>
-          </div>
-          {calLoading ? (
-            <div className="h-14 animate-pulse rounded bg-slate-800/70" />
-          ) : (
-            <div className="grid grid-cols-15 gap-1" aria-label="90-day availability calendar grid">
-              {(calendar?.days ?? []).map((entry) => (
-                <div
-                  key={entry.date}
-                  title={`${entry.date}: ${entry.status}${entry.reason ? ` (${entry.reason})` : ""}`}
-                  className={`h-3.5 w-full rounded-[3px] transition-colors ${dayColor(entry.status)}`}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        {/* Interactive Month Availability Calendar */}
+        <VehicleAvailabilityCalendar
+          days={calendar?.days ?? []}
+          startDate={startDate}
+          endDate={endDate}
+          isLoading={calLoading}
+          staffMode
+          onSelectRange={(nextStart, nextEnd) => onRangeChange?.(nextStart, nextEnd)}
+        />
 
         {/* Drawer Actions */}
         <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-800">

@@ -448,11 +448,15 @@ export const AvailableCarsTab: React.FC<AvailableCarsTabProps> = ({
       )}
 
       <CarDetailDrawer
-        vehicle={selectedVehicle}
+        vehicle={selectedVehicle ? items.find((i) => i.id === selectedVehicle.id) ?? selectedVehicle : null}
         startDate={startDate}
         endDate={endDate}
         tenant={tenant}
         canBook={canBook}
+        onRangeChange={(nextStart, nextEnd) => {
+          setStartDate(nextStart);
+          setEndDate(nextEnd);
+        }}
         onClose={() => setSelectedVehicle(null)}
         onBookNow={(veh) => {
           setSelectedVehicle(null);

@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLanguage } from "../../app/LanguageContext";
 import { useToast } from "../../components/ToastContext";
 import { VehicleIllustration } from "../../components/VehicleIllustration";
+import { VehicleAvailabilityCalendar } from "../../components/VehicleAvailabilityCalendar";
 import { ApiError } from "../../lib/api";
 import type { Branch, PortalCarItem, VehicleAvailabilityCalendarResponse } from "../../types/api";
 import { PortalShell } from "./PortalShell";
@@ -331,18 +332,16 @@ export function PortalCarsPage() {
             )}
 
             {calendar?.days?.length ? (
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-slate-300">{t("rentals.avail.calendar90")}</div>
-                <div className="grid grid-cols-15 gap-1">
-                  {calendar.days.slice(0, 60).map((d) => (
-                    <div
-                      key={d.date}
-                      title={`${d.date}: ${d.status}`}
-                      className={`h-3 rounded-[2px] ${d.status === "available" ? "bg-emerald-500/80" : d.status === "rented" ? "bg-amber-500/85" : "bg-sky-500/85"}`}
-                    />
-                  ))}
-                </div>
-              </div>
+              <VehicleAvailabilityCalendar
+                days={calendar.days}
+                startDate={startDate}
+                endDate={endDate}
+                staffMode={false}
+                onSelectRange={(nextStart, nextEnd) => {
+                  setStartDate(nextStart);
+                  setEndDate(nextEnd);
+                }}
+              />
             ) : null}
 
             <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} className="sr-only" />

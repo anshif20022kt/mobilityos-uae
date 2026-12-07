@@ -256,6 +256,8 @@ export interface CalendarDayEntry {
   status: "available" | "rented" | "in_workshop" | "not_rentable";
   reason: string | null;
   contract_number: string | null;
+  renter_name?: string | null;
+  block_type?: "mulkiya" | "insurance" | "status" | null;
 }
 
 export interface VehicleAvailabilityCalendarResponse {

@@ -521,6 +521,14 @@ async def get_vehicle_availability_calendar(
         )
     ).all()
 
+    customer_ids = list({c.customer_id for c in contracts if c.customer_id is not None})
+    customer_names_by_id: dict[UUID, str] = {}
+    if customer_ids:
+        cust_rows = (
+            await db.scalars(select(CrmCustomer).where(CrmCustomer.id.in_(customer_ids)))
+        ).all()
+        customer_names_by_id = {c.id: c.name for c in cust_rows}
+
     return build_availability_calendar(
         veh,
         branch=branch,
@@ -528,6 +536,8 @@ async def get_vehicle_availability_calendar(
         workshop_jobs=workshop_jobs,
         start_date=start or date.today(),
         num_days=days,
+        include_renter_details=True,
+        customer_names_by_id=customer_names_by_id,
     )
 
 

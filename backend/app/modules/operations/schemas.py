@@ -259,6 +259,8 @@ class CalendarDayEntry(BaseModel):
     status: Literal["available", "rented", "in_workshop", "not_rentable"]
     reason: str | None = None
     contract_number: str | None = None
+    renter_name: str | None = None
+    block_type: Literal["mulkiya", "insurance", "status"] | None = None
 
 
 class VehicleAvailabilityCalendarResponse(BaseModel):

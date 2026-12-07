@@ -267,8 +267,10 @@ def build_availability_calendar(
     workshop_jobs: list[WorkshopJobCard],
     start_date: date,
     num_days: int = 90,
+    include_renter_details: bool = False,
+    customer_names_by_id: dict[UUID, str] | None = None,
 ) -> VehicleAvailabilityCalendarResponse:
-    """Generate a daily 90-day availability calendar for a scoped vehicle."""
+    """Generate a daily availability calendar for a scoped vehicle, masking renter PII when not staff."""
     open_jobs = [j for j in workshop_jobs if j.status not in _CLOSED_WORKSHOP_STATUSES]
     active_contracts = [c for c in contracts if c.status in _ACTIVE_RENTAL_STATUSES]
     end_date = start_date + timedelta(days=num_days - 1)
@@ -283,7 +285,11 @@ def build_availability_calendar(
                 CalendarDayEntry(
                     date=day,
                     status="in_workshop",
-                    reason=f"Workshop job {open_jobs[0].job_number}" if open_jobs else "In workshop",
+                    reason=(
+                        f"Workshop job {open_jobs[0].job_number}"
+                        if open_jobs and include_renter_details
+                        else "In workshop maintenance"
+                    ),
                 )
             )
             continue
@@ -293,12 +299,19 @@ def build_availability_calendar(
             None,
         )
         if matching_contract is not None:
+            renter_name = None
+            if include_renter_details:
+                renter_name = (
+                    (customer_names_by_id or {}).get(matching_contract.customer_id)
+                    or matching_contract.driver_name
+                )
             entries.append(
                 CalendarDayEntry(
                     date=day,
                     status="rented",
-                    reason=f"Contract {matching_contract.contract_number}",
-                    contract_number=matching_contract.contract_number,
+                    reason=f"Contract {matching_contract.contract_number}" if include_renter_details else "Booked",
+                    contract_number=matching_contract.contract_number if include_renter_details else None,
+                    renter_name=renter_name,
                 )
             )
             continue
@@ -309,6 +322,7 @@ def build_availability_calendar(
                     date=day,
                     status="not_rentable",
                     reason=f"Mulkiya expired {veh.mulkiya_expiry.isoformat()}",
+                    block_type="mulkiya",
                 )
             )
             continue
@@ -318,6 +332,7 @@ def build_availability_calendar(
                     date=day,
                     status="not_rentable",
                     reason=f"Insurance expired {veh.insurance_expiry.isoformat()}",
+                    block_type="insurance",
                 )
             )
             continue
@@ -327,6 +342,7 @@ def build_availability_calendar(
                     date=day,
                     status="not_rentable",
                     reason=f"Vehicle status: {veh.status}",
+                    block_type="status",
                 )
             )
             continue

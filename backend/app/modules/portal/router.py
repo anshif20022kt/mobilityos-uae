@@ -438,6 +438,7 @@ async def portal_list_cars(
 @portal_router.get("/cars/{vehicle_id}/calendar", summary="90-day vehicle availability for portal customers")
 async def portal_car_calendar(
     vehicle_id: UUID,
+    days: int = Query(default=90, ge=1, le=180),
     _: PortalCustomer = Depends(get_current_portal_customer),
     db: AsyncSession = Depends(get_db),
 ):
@@ -449,7 +450,15 @@ async def portal_car_calendar(
         raise AppError(code="BRANCH_NOT_FOUND", message="Branch not found.", status_code=404)
     contracts = (await db.scalars(select(RentalContract).where(RentalContract.vehicle_id == veh.id))).all()
     jobs = (await db.scalars(select(WorkshopJobCard).where(WorkshopJobCard.vehicle_id == veh.id))).all()
-    return build_availability_calendar(veh, branch=br, contracts=contracts, workshop_jobs=jobs, start_date=date.today(), num_days=90)
+    return build_availability_calendar(
+        veh,
+        branch=br,
+        contracts=contracts,
+        workshop_jobs=jobs,
+        start_date=date.today(),
+        num_days=days,
+        include_renter_details=False,
+    )
 
 
 @portal_router.get("/services", summary="List active UAE service catalogue items for portal customers")
