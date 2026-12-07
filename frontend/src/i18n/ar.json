@@ -1,5 +1,5 @@
 {
-  "nav.groupTitle": "وحدات المؤسسة (12)",
+  "nav.groupTitle": "وحدات المؤسسة (15)",
   "nav.commandCentre": "مركز القيادة التنفيذي",
   "nav.analytics": "التحليلات وذكاء الأعمال",
   "nav.organization": "الهيكل التنظيمي والإمارات",
@@ -749,5 +749,8 @@
   "desk.reply": "إرسال رد",
   "desk.assignBranch": "تحويل الفرع",
   "desk.complete": "تحديد كمكتمل",
-  "desk.transcript": "سجل محادثة المساعد الذكي"
+  "desk.transcript": "سجل محادثة المساعد الذكي",
+  "rbac.restrictedTitle": "الوصول مقيّد وفق سياسة الصلاحيات",
+  "rbac.restrictedDesc": "دورك الوظيفي الحالي لا يتضمن الصلاحية المطلوبة \"{permission}\" لعرض هذه الوحدة أو التبويب.",
+  "rbac.permissionCode": "الصلاحية المطلوبة"
 }

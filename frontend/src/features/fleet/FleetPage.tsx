@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Car, LayoutGrid, Navigation, Plus, Table2, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { VehicleIllustration } from "../../components/VehicleIllustration";
@@ -76,14 +77,14 @@ export function FleetPage() {
       maintenance_expense_aed: number;
       salik_and_fines_aed: number;
     }>("/fleet/summary", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("fleet:read")),
   });
 
   const { showToast } = useToast();
   const { data: vehicles = [], refetch: refetchVehicles } = useQuery({
     queryKey: ["fleet-vehicles", companyId, branchId],
     queryFn: () => apiRequest<Vehicle[]>("/fleet/vehicles", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("fleet:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchVehicles(), 45000);
@@ -91,7 +92,7 @@ export function FleetPage() {
   const { data: branches = [] } = useQuery({
     queryKey: ["branches", companyId],
     queryFn: () => apiRequest<Branch[]>("/branches", { tenant: { accessToken, companyId } }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("branches:read")),
   });
 
   const { data: telematics } = useQuery({
@@ -100,7 +101,7 @@ export function FleetPage() {
       disclaimer: string;
       units: Array<{ vehicle_id: string; plate_number: string; make_model: string; lat: number; lng: number; speed_kmh: number; is_simulated: boolean }>;
     }>("/fleet/telematics", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("fleet:read")),
   });
 
   const createVeh = useMutation({
@@ -160,6 +161,10 @@ export function FleetPage() {
       setTransferVeh(null);
     },
   });
+
+  if (!hasPermission("fleet:read")) {
+    return <AccessRestrictedCard permission="fleet:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

@@ -1,5 +1,5 @@
 {
-  "nav.groupTitle": "Enterprise Modules (12)",
+  "nav.groupTitle": "Enterprise Modules (15)",
   "nav.commandCentre": "Command Centre",
   "nav.analytics": "Analytics & BI",
   "nav.organization": "Organization & Emirates",
@@ -749,5 +749,8 @@
   "desk.reply": "Send Reply",
   "desk.assignBranch": "Assign Branch",
   "desk.complete": "Mark Completed",
-  "desk.transcript": "Customer Assistant Transcript"
+  "desk.transcript": "Customer Assistant Transcript",
+  "rbac.restrictedTitle": "Module Access Restricted by Active RBAC Policy",
+  "rbac.restrictedDesc": "Your active enterprise role does not include the required \"{permission}\" permission for this module or tab.",
+  "rbac.permissionCode": "Required Permission"
 }

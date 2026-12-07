@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Cpu, Loader2, PlugZap, RefreshCw, RotateCw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -61,19 +62,19 @@ export function AiAgentsPage() {
   const { data: agents = [] } = useQuery({
     queryKey: ["ai-agents-catalog", companyId],
     queryFn: () => apiRequest<AgentSpec[]>("/ai/agents", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("ai:read")),
   });
 
   const { data: runs = [] } = useQuery({
     queryKey: ["ai-agent-runs", companyId],
     queryFn: () => apiRequest<AgentRun[]>("/ai/runs", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("ai:read")),
   });
 
   const { data: suites = [] } = useQuery({
     queryKey: ["ai-intel-suites", companyId],
     queryFn: () => apiRequest<Array<{ suite_id: string; title: string; description: string; authorized: boolean }>>("/ai/intelligence-suites", { tenant }),
-    enabled: Boolean(accessToken && companyId && tab === "intel"),
+    enabled: Boolean(accessToken && companyId && hasPermission("ai:read") && tab === "intel"),
   });
 
   const { data: mlSuite } = useQuery({
@@ -83,25 +84,25 @@ export function AiAgentsPage() {
       maintenance_risk: Array<{ plate_number: string; make_model: string; odometer_km: number; risk_score_pct: number; band: string }>;
       customer_segmentation: Array<{ customer: string; ltv_aed: number; churn_risk: number; ml_cluster: string }>;
     }>("/ai/ml-models", { tenant }),
-    enabled: Boolean(accessToken && companyId && tab === "ml"),
+    enabled: Boolean(accessToken && companyId && hasPermission("ai:read") && tab === "ml"),
   });
 
   const { data: connectors = [] } = useQuery({
     queryKey: ["integrations-connectors", companyId],
     queryFn: () => apiRequest<Array<{ id: string; provider: string; display_name: string; auth_mode: string; status: string }>>("/integrations/connectors", { tenant }),
-    enabled: Boolean(accessToken && companyId && tab === "integrations"),
+    enabled: Boolean(accessToken && companyId && hasPermission("integrations:read") && tab === "integrations"),
   });
 
   const { data: syncQueue = [] } = useQuery({
     queryKey: ["integrations-sync-queue", companyId],
     queryFn: () => apiRequest<Array<{ id: string; provider: string; entity_type: string; entity_id: string; status: string; attempts: number; last_error: string | null }>>("/integrations/sync-queue", { tenant }),
-    enabled: Boolean(accessToken && companyId && tab === "integrations"),
+    enabled: Boolean(accessToken && companyId && hasPermission("integrations:read") && tab === "integrations"),
   });
 
   const { data: syncLogs = [] } = useQuery({
     queryKey: ["integrations-logs", companyId],
     queryFn: () => apiRequest<Array<{ id: string; status: string; message: string }>>("/integrations/logs", { tenant }),
-    enabled: Boolean(accessToken && companyId && tab === "integrations"),
+    enabled: Boolean(accessToken && companyId && hasPermission("integrations:read") && tab === "integrations"),
   });
 
   const invokeMut = useMutation({
@@ -170,7 +171,11 @@ export function AiAgentsPage() {
         })}
       </div>
 
-      {tab === "agents" && (
+      {!hasPermission("ai:read") && tab !== "integrations" && (
+        <AccessRestrictedCard permission="ai:read" />
+      )}
+
+      {tab === "agents" && hasPermission("ai:read") && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {agents.map((a) => (
@@ -264,7 +269,7 @@ export function AiAgentsPage() {
         </div>
       )}
 
-      {tab === "intel" && (
+      {tab === "intel" && hasPermission("ai:read") && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {suites.map((s) => (
@@ -299,7 +304,7 @@ export function AiAgentsPage() {
         </div>
       )}
 
-      {tab === "ml" && mlSuite && (
+      {tab === "ml" && hasPermission("ai:read") && mlSuite && (
         <div className="space-y-6">
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-xs text-amber-200">{mlSuite.provenance_notice}</div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -325,7 +330,11 @@ export function AiAgentsPage() {
         </div>
       )}
 
-      {tab === "integrations" && (
+      {tab === "integrations" && !hasPermission("integrations:read") && (
+        <AccessRestrictedCard permission="integrations:read" />
+      )}
+
+      {tab === "integrations" && hasPermission("integrations:read") && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {connectors.map((c) => (

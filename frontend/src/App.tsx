@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, type ComponentType } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./app/AuthContext";
@@ -7,84 +7,97 @@ import { BackendWakeupGate } from "./components/BackendWakeupGate";
 import { ToastProvider } from "./components/ToastContext";
 import { EnterpriseShell } from "./components/EnterpriseShell";
 
-const LandingPage = lazy(() =>
+function lazyRetry<T extends ComponentType<unknown>>(
+  importer: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    try {
+      return await importer();
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+      return importer();
+    }
+  });
+}
+
+const LandingPage = lazyRetry(() =>
   import("./features/public/LandingPage").then((m) => ({ default: m.LandingPage })),
 );
-const CustomerPortalPage = lazy(() =>
+const CustomerPortalPage = lazyRetry(() =>
   import("./features/public/CustomerPortalPage").then((m) => ({ default: m.CustomerPortalPage })),
 );
-const CustomerLoginPage = lazy(() =>
+const CustomerLoginPage = lazyRetry(() =>
   import("./features/portal/CustomerLoginPage").then((m) => ({ default: m.CustomerLoginPage })),
 );
-const PortalHomePage = lazy(() =>
+const PortalHomePage = lazyRetry(() =>
   import("./features/portal/PortalHomePage").then((m) => ({ default: m.PortalHomePage })),
 );
-const PortalCarsPage = lazy(() =>
+const PortalCarsPage = lazyRetry(() =>
   import("./features/portal/PortalCarsPage").then((m) => ({ default: m.PortalCarsPage })),
 );
-const PortalServicesPage = lazy(() =>
+const PortalServicesPage = lazyRetry(() =>
   import("./features/portal/PortalServicesPage").then((m) => ({ default: m.PortalServicesPage })),
 );
-const PortalMaintenancePage = lazy(() =>
+const PortalMaintenancePage = lazyRetry(() =>
   import("./features/portal/PortalMaintenancePage").then((m) => ({ default: m.PortalMaintenancePage })),
 );
-const PortalEnquiriesPage = lazy(() =>
+const PortalEnquiriesPage = lazyRetry(() =>
   import("./features/portal/PortalEnquiriesPage").then((m) => ({ default: m.PortalEnquiriesPage })),
 );
-const CustomerDeskPage = lazy(() =>
+const CustomerDeskPage = lazyRetry(() =>
   import("./features/customer_desk/CustomerDeskPage").then((m) => ({ default: m.CustomerDeskPage })),
 );
-const AiAgentsPage = lazy(() =>
+const AiAgentsPage = lazyRetry(() =>
   import("./features/ai_agents/AiAgentsPage").then((m) => ({ default: m.AiAgentsPage })),
 );
-const AnalyticsWorkspacePage = lazy(() =>
+const AnalyticsWorkspacePage = lazyRetry(() =>
   import("./features/analytics/pages/AnalyticsWorkspacePage").then((m) => ({
     default: m.AnalyticsWorkspacePage,
   })),
 );
-const AuditTrailPage = lazy(() =>
+const AuditTrailPage = lazyRetry(() =>
   import("./features/audit/AuditTrailPage").then((m) => ({ default: m.AuditTrailPage })),
 );
-const LoginPage = lazy(() =>
+const LoginPage = lazyRetry(() =>
   import("./features/auth/LoginPage").then((m) => ({ default: m.LoginPage })),
 );
-const AutomationPage = lazy(() =>
+const AutomationPage = lazyRetry(() =>
   import("./features/automation/AutomationPage").then((m) => ({ default: m.AutomationPage })),
 );
-const CrmPage = lazy(() =>
+const CrmPage = lazyRetry(() =>
   import("./features/crm/CrmPage").then((m) => ({ default: m.CrmPage })),
 );
-const CommandCentrePage = lazy(() =>
+const CommandCentrePage = lazyRetry(() =>
   import("./features/dashboard/CommandCentrePage").then((m) => ({ default: m.CommandCentrePage })),
 );
-const DocumentsPage = lazy(() =>
+const DocumentsPage = lazyRetry(() =>
   import("./features/documents/DocumentsPage").then((m) => ({ default: m.DocumentsPage })),
 );
-const FinancePage = lazy(() =>
+const FinancePage = lazyRetry(() =>
   import("./features/finance/FinancePage").then((m) => ({ default: m.FinancePage })),
 );
-const FleetPage = lazy(() =>
+const FleetPage = lazyRetry(() =>
   import("./features/fleet/FleetPage").then((m) => ({ default: m.FleetPage })),
 );
-const HrCompliancePage = lazy(() =>
+const HrCompliancePage = lazyRetry(() =>
   import("./features/hr/HrCompliancePage").then((m) => ({ default: m.HrCompliancePage })),
 );
-const IdentityPage = lazy(() =>
+const IdentityPage = lazyRetry(() =>
   import("./features/identity/IdentityPage").then((m) => ({ default: m.IdentityPage })),
 );
-const OrganizationPage = lazy(() =>
+const OrganizationPage = lazyRetry(() =>
   import("./features/organization/OrganizationPage").then((m) => ({ default: m.OrganizationPage })),
 );
-const ProcurementPage = lazy(() =>
+const ProcurementPage = lazyRetry(() =>
   import("./features/procurement/ProcurementPage").then((m) => ({ default: m.ProcurementPage })),
 );
-const RentalsPage = lazy(() =>
+const RentalsPage = lazyRetry(() =>
   import("./features/rentals/RentalsPage").then((m) => ({ default: m.RentalsPage })),
 );
-const PlannedModulePage = lazy(() =>
+const PlannedModulePage = lazyRetry(() =>
   import("./features/roadmap/PlannedModulePage").then((m) => ({ default: m.PlannedModulePage })),
 );
-const WorkshopPage = lazy(() =>
+const WorkshopPage = lazyRetry(() =>
   import("./features/workshop/WorkshopPage").then((m) => ({ default: m.WorkshopPage })),
 );
 
@@ -124,6 +137,7 @@ function ProtectedRoutes() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/admin/login" element={<LoginPage />} />
+          <Route path="/login" element={<Navigate to="/admin/login" replace />} />
           <Route path="/customer/login" element={<CustomerLoginPage />} />
           <Route path="/customer/preview" element={<CustomerPortalPage />} />
           <Route path="/portal" element={<PortalHomePage />} />

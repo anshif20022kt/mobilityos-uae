@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, FileDown, Landmark, Plus, RefreshCw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -58,14 +59,14 @@ export function FinancePage() {
       net_vat_payable_aed: number;
       odoo_system_of_record: { configured: boolean; mode: string; pending_sync_count: number; boundary_note: string };
     }>("/finance/summary", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("finance:read")),
   });
 
   const { showToast } = useToast();
   const { data: invoices = [], refetch: refetchInvoices } = useQuery({
     queryKey: ["finance-invoices", companyId, branchId],
     queryFn: () => apiRequest<Invoice[]>("/finance/invoices", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("finance:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchInvoices(), 45000);
@@ -73,7 +74,7 @@ export function FinancePage() {
   const { data: payments = [] } = useQuery({
     queryKey: ["finance-payments", companyId, branchId],
     queryFn: () => apiRequest<Payment[]>("/finance/payments", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("finance:read")),
   });
 
   const createInv = useMutation({
@@ -122,6 +123,10 @@ export function FinancePage() {
       showToast({ variant: "info", title: "Odoo sync triggered", message: res.message });
     },
   });
+
+  if (!hasPermission("finance:read")) {
+    return <AccessRestrictedCard permission="finance:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

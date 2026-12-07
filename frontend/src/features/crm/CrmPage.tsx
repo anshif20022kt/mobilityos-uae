@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, MessageSquare, Plus, Search, Users, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { DataQualityBadge, StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -80,14 +81,14 @@ export function CrmPage() {
   const { data: summary } = useQuery({
     queryKey: ["crm-summary", companyId, branchId],
     queryFn: () => apiRequest<CrmSummary>("/crm/summary", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("crm:read")),
   });
 
   const { showToast } = useToast();
   const { data: customers = [], refetch: refetchCustomers } = useQuery({
     queryKey: ["crm-customers", companyId, branchId],
     queryFn: () => apiRequest<Customer[]>("/crm/customers", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("crm:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchCustomers(), 45000);
@@ -95,7 +96,7 @@ export function CrmPage() {
   const { data: opportunities = [] } = useQuery({
     queryKey: ["crm-opps", companyId, branchId],
     queryFn: () => apiRequest<Opportunity[]>("/crm/opportunities", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("crm:read")),
   });
 
   const { data: c360 } = useQuery({
@@ -108,7 +109,7 @@ export function CrmPage() {
       invoices_total_aed: number;
       outstanding_aed: number;
     }>(`/crm/customers/${selectedCustId}/360`, { tenant }),
-    enabled: Boolean(selectedCustId && accessToken),
+    enabled: Boolean(selectedCustId && accessToken && hasPermission("crm:read")),
   });
 
   const createCust = useMutation({
@@ -195,6 +196,10 @@ export function CrmPage() {
       c.emirate.toLowerCase().includes(search.toLowerCase()) ||
       c.segment.toLowerCase().includes(search.toLowerCase())
   );
+
+  if (!hasPermission("crm:read")) {
+    return <AccessRestrictedCard permission="crm:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

@@ -13,6 +13,7 @@ import {
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -60,7 +61,7 @@ export function CustomerDeskPage() {
   const { data: branches = [] } = useQuery({
     queryKey: ["branches", companyId],
     queryFn: () => apiRequest<Branch[]>("/branches", { tenant: { accessToken, companyId } }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("branches:read")),
   });
 
   const queryStr = (() => {
@@ -95,7 +96,7 @@ export function CustomerDeskPage() {
       apiRequest<DeskListResponse>(`/customer-desk/enquiries${queryStr}`, {
         tenant: { accessToken, companyId, branchId },
       }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("portal:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetch(), 20000);
@@ -109,7 +110,7 @@ export function CustomerDeskPage() {
       apiRequest<DeskDetailResponse>(`/customer-desk/enquiries/${activeId}`, {
         tenant: { accessToken, companyId, branchId },
       }),
-    enabled: Boolean(accessToken && companyId && activeId),
+    enabled: Boolean(accessToken && companyId && activeId && hasPermission("portal:read")),
   });
 
   const selected = detailData?.enquiry ?? items.find((i) => i.id === activeId) ?? null;
@@ -247,6 +248,10 @@ export function CustomerDeskPage() {
     | { days?: number; total_aed?: string | number; vat_amount_aed?: string | number; deposit_aed?: string | number }
     | null
     | undefined;
+
+  if (!hasPermission("portal:read")) {
+    return <AccessRestrictedCard permission="portal:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

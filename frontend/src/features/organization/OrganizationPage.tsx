@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, MapPin, Plus, Search, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton } from "../../components/DataTableUtils";
 import { ApiError, apiRequest } from "../../lib/api";
 import { downloadCsv } from "../../lib/validation";
@@ -41,19 +42,19 @@ export function OrganizationPage() {
   const { data: companies = [] } = useQuery({
     queryKey: ["companies", companyId],
     queryFn: () => apiRequest<Company[]>("/companies", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("companies:read")),
   });
 
   const { data: branches = [] } = useQuery({
     queryKey: ["branches", companyId, branchId],
     queryFn: () => apiRequest<Branch[]>("/branches", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("branches:read")),
   });
 
   const { data: departments = [] } = useQuery({
     queryKey: ["departments", companyId, branchId],
     queryFn: () => apiRequest<Department[]>("/departments", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("departments:read")),
   });
 
   const createBranchMutation = useMutation({
@@ -114,6 +115,10 @@ export function OrganizationPage() {
       b.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
       b.emirate.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  if (!hasPermission("branches:read") && !hasPermission("companies:read")) {
+    return <AccessRestrictedCard permission="branches:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

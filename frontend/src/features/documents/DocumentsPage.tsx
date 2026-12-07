@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import {
   EmptyStateCard,
   ExportCsvButton,
@@ -90,13 +91,13 @@ export function DocumentsPage() {
   const { data: docs = [], isLoading, refetch } = useQuery({
     queryKey: ["documents-list", companyId, branchId],
     queryFn: () => apiRequest<DocItem[]>("/documents", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("documents:read")),
   });
 
   const { data: samples = [] } = useQuery({
     queryKey: ["uae-document-samples", companyId],
     queryFn: () => apiRequest<UaeSampleItem[]>("/documents/samples", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("documents:read")),
     staleTime: 10 * 60 * 1000,
   });
 
@@ -306,6 +307,10 @@ export function DocumentsPage() {
       );
     });
   }, [docs, searchQuery, filterType, filterStatus, filterBranch]);
+
+  if (!hasPermission("documents:read")) {
+    return <AccessRestrictedCard permission="documents:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

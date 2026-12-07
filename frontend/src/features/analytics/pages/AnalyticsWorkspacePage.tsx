@@ -74,19 +74,24 @@ export function AnalyticsWorkspacePage() {
     date_to: dateTo,
   });
 
-  const businessQ = useBusinessAnalytics(dateFrom, dateTo, activeTab === "business");
-  const fleetQ = useFleetAnalytics(dateFrom, dateTo, activeTab === "fleet");
-  const crmQ = useCrmAnalytics(dateFrom, dateTo, activeTab === "crm");
-  const financeQ = useFinanceAnalytics(dateFrom, dateTo, activeTab === "finance");
-  const predictiveQ = usePredictiveAnalytics(dateFrom, dateTo, activeTab === "predictive");
+  const canReadAnalytics = hasPermission("analytics:read");
+  const businessQ = useBusinessAnalytics(dateFrom, dateTo, canReadAnalytics && activeTab === "business");
+  const fleetQ = useFleetAnalytics(dateFrom, dateTo, canReadAnalytics && activeTab === "fleet");
+  const crmQ = useCrmAnalytics(dateFrom, dateTo, canReadAnalytics && activeTab === "crm");
+  const financeQ = useFinanceAnalytics(dateFrom, dateTo, canReadAnalytics && activeTab === "finance");
+  const predictiveQ = usePredictiveAnalytics(dateFrom, dateTo, canReadAnalytics && activeTab === "predictive");
   const labQ = useStatisticalLab(
     { ...labConfig, date_from: dateFrom, date_to: dateTo },
-    activeTab === "lab"
+    canReadAnalytics && activeTab === "lab"
   );
 
-  if (!hasPermission("analytics:read")) {
+  if (!canReadAnalytics) {
     return (
-      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-300">
+      <div
+        role="alert"
+        data-testid="access-restricted-banner"
+        className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-300"
+      >
         Your active RBAC role does not hold `analytics:read` permission.
       </div>
     );

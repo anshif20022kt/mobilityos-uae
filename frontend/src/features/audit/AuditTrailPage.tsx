@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, KeyRound, Search, Settings, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { apiRequest } from "../../lib/api";
@@ -75,19 +76,19 @@ export function AuditTrailPage() {
   const { data: tenantCfg } = useQuery({
     queryKey: ["admin-tenant-config", companyId],
     queryFn: () => apiRequest<{ release_version: string; environment_mode: string; rate_limit_rpm: number; pdpl_retention_days: number; feature_flags: Record<string, boolean> }>("/admin/tenant-config", { tenant }),
-    enabled: Boolean(accessToken && companyId && tab === "admin"),
+    enabled: Boolean(accessToken && companyId && hasPermission("companies:read") && tab === "admin"),
   });
 
   const { data: policies = [] } = useQuery({
     queryKey: ["admin-policies", companyId],
     queryFn: () => apiRequest<Array<{ id: string; policy_code: string; domain: string; min_amount_aed: number; required_role_hierarchy: number; is_active: boolean }>>("/admin/approval-policies", { tenant }),
-    enabled: Boolean(accessToken && companyId && tab === "admin"),
+    enabled: Boolean(accessToken && companyId && hasPermission("roles:read") && tab === "admin"),
   });
 
   const { data: jobs = [] } = useQuery({
     queryKey: ["admin-jobs", companyId],
     queryFn: () => apiRequest<Array<{ id: string; job_name: string; job_type: string; status: string; records_processed: number; started_at: string }>>("/admin/jobs", { tenant }),
-    enabled: Boolean(accessToken && companyId && tab === "admin"),
+    enabled: Boolean(accessToken && companyId && hasPermission("audit:read") && tab === "admin"),
   });
 
   const enrollMfaMut = useMutation({
@@ -157,7 +158,11 @@ export function AuditTrailPage() {
         })}
       </div>
 
-      {tab === "audit" && (
+      {tab === "audit" && !hasPermission("audit:read") && (
+        <AccessRestrictedCard permission="audit:read" />
+      )}
+
+      {tab === "audit" && hasPermission("audit:read") && (
         <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm font-semibold text-white">
@@ -381,7 +386,11 @@ export function AuditTrailPage() {
         </div>
       )}
 
-      {tab === "admin" && tenantCfg && (
+      {tab === "admin" && !hasPermission("companies:read") && (
+        <AccessRestrictedCard permission="companies:read" />
+      )}
+
+      {tab === "admin" && hasPermission("companies:read") && tenantCfg && (
         <div className="space-y-6 text-xs">
           <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 space-y-4">
             <div className="flex justify-between items-center">

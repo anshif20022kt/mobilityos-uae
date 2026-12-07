@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PackageSearch, Plus, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { DataQualityBadge, StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -49,20 +50,20 @@ export function ProcurementPage() {
       three_way_matched_pos: number;
       total_po_spend_aed: number;
     }>("/procurement/summary", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("procurement:read")),
   });
 
   const { data: suppliers = [] } = useQuery({
     queryKey: ["proc-suppliers", companyId, branchId],
     queryFn: () => apiRequest<Supplier[]>("/procurement/suppliers", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("procurement:read")),
   });
 
   const { showToast } = useToast();
   const { data: pos = [], refetch: refetchPos } = useQuery({
     queryKey: ["proc-pos", companyId, branchId],
     queryFn: () => apiRequest<PurchaseOrder[]>("/procurement/purchase-orders", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("procurement:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchPos(), 45000);
@@ -70,7 +71,7 @@ export function ProcurementPage() {
   const { data: parts = [] } = useQuery({
     queryKey: ["proc-parts", companyId, branchId],
     queryFn: () => apiRequest<Array<{ id: string; sku: string; name: string; stock_qty: number; reorder_level: number; unit_cost_aed: string }>>("/procurement/parts", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("procurement:read")),
   });
 
   const createPo = useMutation({
@@ -98,6 +99,10 @@ export function ProcurementPage() {
       showToast({ variant: "success", title: `PO ${vars.action.replace(/-/g, " ")} completed` });
     },
   });
+
+  if (!hasPermission("procurement:read")) {
+    return <AccessRestrictedCard permission="procurement:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

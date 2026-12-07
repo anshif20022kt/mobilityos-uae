@@ -1,3 +1,4 @@
+import hashlib
 import time
 from collections import defaultdict, deque
 
@@ -34,6 +35,9 @@ rate_limiter = SlidingWindowRateLimiter(max_requests_per_minute=240)
 
 
 async def rate_limit_middleware(request: Request, call_next):
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
     path = request.url.path
     if (
         path.endswith("/health/live")
@@ -73,7 +77,13 @@ async def rate_limit_middleware(request: Request, call_next):
             scope_suffix = "demo_login"
             limit_override = 20
 
-    key = f"{client_ip}:{scope_suffix}"
+    auth_hdr = request.headers.get("Authorization", "")
+    actor_bucket = (
+        hashlib.sha256(auth_hdr.encode("utf-8")).hexdigest()[:12]
+        if auth_hdr.startswith("Bearer ") and not limit_override
+        else "anon"
+    )
+    key = f"{client_ip}:{scope_suffix}:{actor_bucket}"
     allowed, limit, remaining = rate_limiter.check(key, limit_override=limit_override)
     if not allowed:
         return JSONResponse(

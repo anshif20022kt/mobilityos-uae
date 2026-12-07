@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiRequest } from "../lib/api";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ApiError, apiRequest } from "../lib/api";
 import type { CurrentUser, TokenResponse } from "../types/api";
 
 interface AuthContextValue {
@@ -41,8 +41,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(Boolean(accessToken));
+  const fetchSeqRef = useRef(0);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   const clearSession = useCallback(() => {
+    fetchSeqRef.current += 1;
+    fetchAbortRef.current?.abort();
     localStorage.removeItem(STORAGE_KEYS.ACCESS);
     localStorage.removeItem(STORAGE_KEYS.REFRESH);
     localStorage.removeItem(STORAGE_KEYS.COMPANY);
@@ -56,28 +60,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const fetchMe = useCallback(
     async (token: string, targetCompanyId: string | null, targetBranchId: string | null) => {
+      const seq = ++fetchSeqRef.current;
+      fetchAbortRef.current?.abort();
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
       try {
         const me = await apiRequest<CurrentUser>("/auth/me", {
+          signal: controller.signal,
           tenant: {
             accessToken: token,
             companyId: targetCompanyId,
             branchId: targetBranchId,
           },
         });
+        if (seq !== fetchSeqRef.current) return;
         setUser(me);
-        setCompanyId(me.active_company_id);
+        if (me.active_company_id !== targetCompanyId) {
+          setCompanyId(me.active_company_id);
+        }
         localStorage.setItem(STORAGE_KEYS.COMPANY, me.active_company_id);
-        if (me.active_branch_id) {
-          setBranchId(me.active_branch_id);
-          localStorage.setItem(STORAGE_KEYS.BRANCH, me.active_branch_id);
+        const nextBranch = me.active_branch_id ?? null;
+        if (nextBranch !== (targetBranchId ?? null)) {
+          setBranchId(nextBranch);
+        }
+        if (nextBranch) {
+          localStorage.setItem(STORAGE_KEYS.BRANCH, nextBranch);
         } else {
-          setBranchId(null);
           localStorage.removeItem(STORAGE_KEYS.BRANCH);
         }
-      } catch {
-        clearSession();
+      } catch (err) {
+        if (seq !== fetchSeqRef.current) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          clearSession();
+        }
       } finally {
-        setIsLoading(false);
+        if (seq === fetchSeqRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [clearSession]

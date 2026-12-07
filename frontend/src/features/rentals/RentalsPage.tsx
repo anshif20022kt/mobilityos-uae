@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { AlertCircle, CalendarClock, Car, FileDown, FileSpreadsheet, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -60,14 +61,14 @@ export function RentalsPage() {
       contracted_revenue_aed: number;
       deposits_held_aed: number;
     }>("/rentals/summary", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("rentals:read")),
   });
 
   const { showToast } = useToast();
   const { data: contracts = [], refetch: refetchContracts } = useQuery({
     queryKey: ["rentals-contracts", companyId, branchId],
     queryFn: () => apiRequest<RentalContract[]>("/rentals/contracts", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("rentals:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchContracts(), 45000);
@@ -75,19 +76,19 @@ export function RentalsPage() {
   const { data: customers = [] } = useQuery({
     queryKey: ["crm-customers", companyId, branchId],
     queryFn: () => apiRequest<Array<{ id: string; name: string }>>("/crm/customers", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("crm:read")),
   });
 
   const { data: vehicles = [] } = useQuery({
     queryKey: ["fleet-vehicles", companyId, branchId],
     queryFn: () => apiRequest<Array<{ id: string; plate_number: string; make: string; model: string; status: string; daily_rate_aed: string }>>("/fleet/vehicles", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("fleet:read")),
   });
 
   const { data: branches = [] } = useQuery({
     queryKey: ["branches", companyId],
     queryFn: () => apiRequest<Branch[]>("/branches", { tenant: { accessToken, companyId } }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("branches:read")),
   });
 
   const availVehicles = vehicles.filter((v) => v.status === "available");
@@ -161,6 +162,10 @@ export function RentalsPage() {
       showToast({ variant: "success", title: t("rentals.toast.returned"), message: t("rentals.toast.returnedMsg") });
     },
   });
+
+  if (!hasPermission("rentals:read")) {
+    return <AccessRestrictedCard permission="rentals:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

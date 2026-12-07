@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, GitBranch, Play, RotateCw, ShieldAlert, ShieldCheck, Workflow, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -20,7 +21,7 @@ export function AutomationPage() {
   const { data: workflows = [], refetch: refetchWorkflows } = useQuery({
     queryKey: ["auto-workflows", companyId],
     queryFn: () => apiRequest<Array<{ id: string; code: string; name: string; trigger_event: string; n8n_workflow_id: string; requires_human_approval: boolean; last_run_at: string | null }>>("/automation/workflows", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("automation:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchWorkflows(), 45000);
@@ -28,19 +29,19 @@ export function AutomationPage() {
   const { data: executions = [] } = useQuery({
     queryKey: ["auto-executions", companyId],
     queryFn: () => apiRequest<Array<{ id: string; status: string; attempts: number; signature_verified: boolean; executed_at: string }>>("/automation/executions", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("automation:read")),
   });
 
   const { data: approvals = [] } = useQuery({
     queryKey: ["auto-approvals", companyId],
     queryFn: () => apiRequest<Array<{ id: string; request_type: string; requested_by_actor: string; amount_aed: number | null; summary: string; status: string }>>("/automation/approvals", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("automation:read")),
   });
 
   const { data: sagas = [] } = useQuery({
     queryKey: ["orchestration-sagas", companyId],
     queryFn: () => apiRequest<Array<{ id: string; saga_type: string; correlation_id: string; status: string; steps_trace: Array<{ step: string; status: string }>; created_at: string }>>("/orchestration/sagas", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("audit:read")),
   });
 
   const { data: consistency, refetch: runConsistency } = useQuery({
@@ -109,6 +110,10 @@ export function AutomationPage() {
       showToast({ variant: "error", title: "Saga failed", message: msg });
     },
   });
+
+  if (!hasPermission("automation:read")) {
+    return <AccessRestrictedCard permission="automation:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

@@ -4,6 +4,7 @@ import { AlertTriangle, Calculator, FileDown, FileText, ShieldCheck, Users } fro
 import { Link } from "react-router-dom";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -46,25 +47,25 @@ export function HrCompliancePage() {
       expiring_documents_45d: Array<{ employee_code: string; full_name: string; emirates_id_expiry: string; visa_expiry: string | null }>;
       compliance_disclaimer: string;
     }>("/hr/summary", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("hr:read")),
   });
 
   const { data: employees = [], refetch: refetchEmployees } = useQuery({
     queryKey: ["hr-employees", companyId, branchId],
     queryFn: () => apiRequest<Employee[]>("/hr/employees", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("hr:read")),
   });
 
   const { data: leaves = [] } = useQuery({
     queryKey: ["hr-leaves", companyId, branchId],
     queryFn: () => apiRequest<Array<{ id: string; leave_type: string; start_date: string; end_date: string; days_count: number; reason: string; status: string }>>("/hr/leaves", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("hr:read")),
   });
 
   const { data: payrollRuns = [] } = useQuery({
     queryKey: ["hr-payroll", companyId, branchId],
     queryFn: () => apiRequest<Array<{ id: string; period_month: string; employee_count: number; total_net_aed: number; emiratisation_pct: number; wps_validation_status: string; wps_sif_preview: string }>>("/hr/payroll-runs", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("hr:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchEmployees(), 45000);
@@ -120,6 +121,10 @@ export function HrCompliancePage() {
       await qc.invalidateQueries({ queryKey: ["hr-summary"] });
     },
   });
+
+  if (!hasPermission("hr:read")) {
+    return <AccessRestrictedCard permission="hr:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

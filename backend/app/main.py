@@ -34,14 +34,6 @@ def create_application() -> FastAPI:
         lifespan=lifespan,
     )
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.CORS_ORIGINS,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
     @app.middleware("http")
     async def apply_rate_limit(request: Request, call_next):
         return await rate_limit_middleware(request, call_next)
@@ -59,6 +51,15 @@ def create_application() -> FastAPI:
             request_id_ctx.reset(token)
         response.headers["X-Request-ID"] = req_id
         return response
+
+    # Registered last so CORSMiddleware is the outermost wrapper (ensures CORS headers on 429/error responses too)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)

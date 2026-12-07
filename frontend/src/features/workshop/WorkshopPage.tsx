@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckSquare, Plus, Wrench, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton, RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
@@ -50,14 +51,14 @@ export function WorkshopPage() {
       total_cost_aed: number;
       warranty_claims: number;
     }>("/workshop/summary", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("workshop:read")),
   });
 
   const { showToast } = useToast();
   const { data: jobs = [], refetch: refetchJobs } = useQuery({
     queryKey: ["workshop-jobs", companyId, branchId],
     queryFn: () => apiRequest<JobCard[]>("/workshop/jobs", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("workshop:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetchJobs(), 45000);
@@ -65,7 +66,7 @@ export function WorkshopPage() {
   const { data: vehicles = [] } = useQuery({
     queryKey: ["fleet-vehicles", companyId, branchId],
     queryFn: () => apiRequest<Array<{ id: string; plate_number: string; make: string; model: string }>>("/fleet/vehicles", { tenant }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("fleet:read")),
   });
 
   const createJob = useMutation({
@@ -102,6 +103,10 @@ export function WorkshopPage() {
       showToast({ variant: "success", title: "QA inspection passed", message: "Vehicle released back to active fleet." });
     },
   });
+
+  if (!hasPermission("workshop:read")) {
+    return <AccessRestrictedCard permission="workshop:read" />;
+  }
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="space-y-6">

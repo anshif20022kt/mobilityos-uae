@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Shield, UserPlus, Users, X } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { AccessRestrictedCard } from "../../components/AccessRestrictedCard";
 import { ExportCsvButton } from "../../components/DataTableUtils";
 import { ApiError, apiRequest } from "../../lib/api";
 import { downloadCsv } from "../../lib/validation";
@@ -40,7 +41,7 @@ export function IdentityPage() {
   const { data: branches = [] } = useQuery({
     queryKey: ["branches", companyId],
     queryFn: () => apiRequest<Branch[]>("/branches", { tenant: { accessToken, companyId } }),
-    enabled: Boolean(accessToken && companyId),
+    enabled: Boolean(accessToken && companyId && hasPermission("branches:read")),
   });
 
   const createUserMutation = useMutation({
@@ -82,6 +83,10 @@ export function IdentityPage() {
         : [...prev.branch_ids, id],
     }));
   };
+
+  if (!hasPermission("users:read")) {
+    return <AccessRestrictedCard permission="users:read" />;
+  }
 
   return (
     <div className="space-y-6">
