@@ -198,6 +198,7 @@ export function PortalMaintenancePage() {
                     </div>
                     <button
                       type="button"
+                      aria-label={`Remove ${g.plate_number} from garage`}
                       onClick={() => delMut.mutate(g.id)}
                       className="rounded-lg border border-slate-800 p-1.5 text-slate-400 hover:text-rose-400"
                     >

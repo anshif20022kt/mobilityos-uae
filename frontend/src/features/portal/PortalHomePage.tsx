@@ -594,10 +594,11 @@ export function PortalHomePage() {
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="block text-[11px] text-slate-300 mb-1">
+                <label htmlFor="extend-new-date" className="block text-[11px] text-slate-300 mb-1">
                   {t("portal.dash.extendNewDate")}
                 </label>
                 <input
+                  id="extend-new-date"
                   type="date"
                   dir="ltr"
                   required
@@ -608,10 +609,11 @@ export function PortalHomePage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-300 mb-1">
+                <label htmlFor="extend-notes" className="block text-[11px] text-slate-300 mb-1">
                   {t("portal.dash.extendNotes")}
                 </label>
                 <textarea
+                  id="extend-notes"
                   rows={2}
                   value={extendNotes}
                   onChange={(e) => setExtendNotes(e.target.value)}

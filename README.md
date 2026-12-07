@@ -2,7 +2,7 @@
 
 [![MOBILITYOS UAE CI](https://github.com/anshif20022kt/mobilityos-uae/actions/workflows/ci.yml/badge.svg)](https://github.com/anshif20022kt/mobilityos-uae/actions/workflows/ci.yml)
 
-**MOBILITYOS UAE** (Release **1.9.0**) is a multi-company, branch-isolated enterprise operating platform built for **Al Noor Mobility Group** across **Dubai, Abu Dhabi, Sharjah, Ajman, and Al Ain**. It integrates fleet operations, car rentals, UAE 5% VAT accounting, workshop servicing, procurement, MoHRE/WPS payroll compliance, bilingual OCR ingestion (`ara+eng`), and RBAC-governed AI intelligence into one cohesive FastAPI + React + PostgreSQL platform.
+**MOBILITYOS UAE** (Release **2.3.0**) is a multi-company, branch-isolated enterprise operating platform built for **Al Noor Mobility Group** across **Dubai, Abu Dhabi, Sharjah, Ajman, and Al Ain**. It integrates fleet operations, car rentals, a token-isolated Customer Portal & Admin Customer Desk, UAE 5% VAT accounting, workshop servicing, procurement, MoHRE/WPS payroll compliance, bilingual OCR ingestion (`ara+eng`), and RBAC-governed AI intelligence into one cohesive FastAPI + React + PostgreSQL platform.
 
 ---
 
@@ -125,3 +125,14 @@ MOBILITYOS UAE Release 2.2 adds a **token-isolated Customer Self-Service Portal*
   - `DEMO_RESET_TOKEN` (protects `POST /api/v1/admin/demo/reset` via `X-Demo-Reset-Token`)
   - `PORTAL_WHATSAPP_NUMBER` (e.g. `971500000000`)
   - `ASSISTANT_LLM=false` (optional LLM enhancement flag; deterministic EN/AR engine works with zero API keys)
+
+---
+
+## Release 2.3 Additions (Polish, Tracking, Real Visuals, QA & AI Automation)
+
+- **Public Car Showcase & Photo Attribution**: Landing page (`#/`) features **Admin** & **Customers** entry points plus 3 horizontally scrollable size-grouped car rows (`Compact Cars & Sedans`, `SUVs & Crossovers`, `Vans, Pickups & Luxury`) backed by verified CC-licensed WebP photography ([`frontend/public/cars/CREDITS.md`](frontend/public/cars/CREDITS.md)) with inline SVG fallbacks and reduced-motion pause controls.
+- **Month-Grid Interactive Availability Calendar**: Interactive date-range picker (`VehicleAvailabilityCalendar`) blocking occupied rental, workshop, and Mulkiya-expiry spans on both Admin Rent-a-Car & Customer Portal booking drawers. Staff views show contract/renter details; Customer Portal views strip internal details.
+- **Live Rental Return Tracker & Automated Overdue Scan**: `#/rentals?tab=tracker` monitors active, due-today, and overdue contracts with automatic `1.50x` daily late-fee estimation (`LATE_FEE_DAILY_MULTIPLIER`, `LATE_FEE_GRACE_HOURS`), bilingual EN/AR reminder generation, WhatsApp deep links, CSV export, and idempotent GitHub Actions cron trigger (`POST /api/v1/internal/automation/overdue-scan`, `X-Cron-Token` matching `CRON_TOKEN`).
+- **Rich Customer Portal Dashboards**: `#/portal` includes live return countdowns + extension request submission, Upcoming & Past Rentals with Quick Rebook, 4-stage Workshop Service Tracker, My Garage Health Score & Renewal Calendar, 6-month AED spend chart, Loyalty Tier progress, Smart Recommendations, and Seasonal UAE Offers.
+- **Transparent AI & Rule-Based Automation**: Adds the 7th **Rental Operations Agent**, Customer Desk **Rule-Based Enquiry Triage**, Display-Only **Dynamic Pricing Suggestions**, **Scikit-learn Predictive Maintenance** pending-approval job card drafts, **Admin Fleet Copilot** live DB Q&A, **Daily AI Briefing Card** (EN/AR) on Command Centre, and **Best Value for Your Dates** in Customer Portal.
+- **Playwright Admin QA E2E Suite**: Run `npm --prefix frontend run e2e` against the local stack to sweep all 5 demo roles across all 15 admin modules with strict console/network/4xx-5xx assertions (see [`docs/qa-report.md`](docs/qa-report.md)).
