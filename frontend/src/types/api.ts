@@ -475,3 +475,145 @@ export interface PortalChatMessage {
   suggested_actions: Array<{ label: string; prompt?: string; route?: string }> | null;
   created_at: string;
 }
+
+export interface PortalActiveRentalItem {
+  enquiry_id: string;
+  reference_code: string;
+  contract_number: string | null;
+  vehicle_id: string | null;
+  slug: string | null;
+  vehicle_label: string;
+  plate_number: string | null;
+  branch_name: string | null;
+  branch_emirate: string | null;
+  start_date: string;
+  end_date: string;
+  days_total: number;
+  days_remaining: number;
+  hours_remaining: number;
+  total_aed: number;
+  is_overdue: boolean;
+  estimated_late_fee_aed: number;
+  late_fee_policy: string;
+  status: string;
+}
+
+export interface PortalRentalSummaryItem {
+  enquiry_id: string;
+  reference_code: string;
+  vehicle_id: string | null;
+  slug: string | null;
+  vehicle_label: string;
+  plate_number: string | null;
+  branch_name: string | null;
+  branch_emirate: string | null;
+  start_date: string;
+  end_date: string;
+  days: number;
+  daily_rate_aed: number;
+  total_aed: number;
+  status: string;
+}
+
+export interface PortalServiceTrackerItem {
+  enquiry_id: string;
+  reference_code: string;
+  service_code: string | null;
+  service_name_en: string;
+  service_name_ar: string;
+  vehicle_label: string;
+  vehicle_plate: string | null;
+  branch_name: string | null;
+  preferred_date: string | null;
+  stage: "received" | "inspecting" | "in_progress" | "ready";
+  status: string;
+  indicative_price_aed: number;
+  job_card_number: string | null;
+  events: Array<{
+    id: string;
+    actor_type: string;
+    actor_label: string;
+    event_type: string;
+    status_from: string | null;
+    status_to: string | null;
+    note: string | null;
+    created_at: string;
+  }>;
+}
+
+export interface PortalDashboardResponse {
+  customer: PortalCustomer;
+  active_rentals: PortalActiveRentalItem[];
+  upcoming_rentals: PortalRentalSummaryItem[];
+  past_rentals: PortalRentalSummaryItem[];
+  service_tracker: PortalServiceTrackerItem[];
+  garage_health: {
+    health_score: number;
+    total_vehicles: number;
+    expiring_soon_count: number;
+    healthy_count: number;
+    upcoming_milestones: Array<{
+      plate_number: string;
+      vehicle_label: string;
+      milestone_type: "mulkiya" | "insurance" | "service_interval";
+      due_date: string;
+      days_remaining: number;
+      odometer_km: number;
+    }>;
+  };
+  loyalty: {
+    tier: "Bronze" | "Silver" | "Gold" | "Platinum";
+    tier_ar: string;
+    points: number;
+    lifetime_spend_aed: number;
+    next_tier: string | null;
+    next_tier_ar: string | null;
+    next_tier_points: number | null;
+    progress_pct: number;
+    perks_en: string;
+    perks_ar: string;
+  };
+  spend_chart: Array<{
+    month: string;
+    rental_aed: number;
+    service_aed: number;
+    total_aed: number;
+  }>;
+  recommended_cars: Array<{
+    vehicle_id: string;
+    slug: string;
+    make: string;
+    model: string;
+    year: number;
+    category: string;
+    branch_name: string;
+    branch_emirate: string;
+    daily_rate_aed: number;
+    reason_en: string;
+    reason_ar: string;
+  }>;
+  seasonal_offers: Array<{
+    code: string;
+    title_en: string;
+    title_ar: string;
+    subtitle_en: string;
+    subtitle_ar: string;
+    badge_en: string;
+    badge_ar: string;
+    discount_label: string;
+    cta_route: string;
+  }>;
+  activity_feed: Array<{
+    id: string;
+    kind: "rental" | "service" | "general" | "alert";
+    reference_code: string;
+    title_en: string;
+    title_ar: string;
+    detail: string;
+    status: string;
+    timestamp: string;
+    is_unread: boolean;
+    route: string;
+  }>;
+  notifications_unread_count: number;
+}

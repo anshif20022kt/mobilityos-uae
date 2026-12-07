@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Car, Plus, ShieldCheck, Sun, Trash2 } from "lucide-react";
+import { AlertTriangle, Calendar, Car, Plus, ShieldCheck, Sun, Trash2 } from "lucide-react";
 import { useLanguage } from "../../app/LanguageContext";
 import { useToast } from "../../components/ToastContext";
 import { ApiError } from "../../lib/api";
 import { validateUaePlate } from "../../lib/validation";
-import type { PortalGarageVehicle } from "../../types/api";
+import type { PortalDashboardResponse, PortalGarageVehicle } from "../../types/api";
 import { PortalShell } from "./PortalShell";
 import { portalRequest } from "./portalApi";
 
@@ -31,6 +31,11 @@ export function PortalMaintenancePage() {
   const { data: garage = [] } = useQuery({
     queryKey: ["portal-garage"],
     queryFn: () => portalRequest<PortalGarageVehicle[]>("/portal/garage"),
+  });
+
+  const { data: dashboard } = useQuery({
+    queryKey: ["portal-dashboard"],
+    queryFn: () => portalRequest<PortalDashboardResponse>("/portal/dashboard"),
   });
 
   const nextYear = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
@@ -91,6 +96,58 @@ export function PortalMaintenancePage() {
           <h1>{t("portal.maint.title")}</h1>
         </div>
 
+        {/* Garage Health Score & Maintenance Calendar */}
+        {dashboard?.garage_health && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-navy-900/90 p-5 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[11px] font-mono uppercase tracking-wider text-gold-400">
+                  {t("portal.dash.garageHealth")}
+                </div>
+                <div className="mt-1 text-3xl font-bold text-white">
+                  <bdi dir="ltr">{dashboard.garage_health.health_score} / 100</bdi>
+                </div>
+                <div className="mt-1 text-xs text-slate-400">
+                  {dashboard.garage_health.healthy_count} healthy • {dashboard.garage_health.expiring_soon_count} expiring &le; 30d
+                </div>
+              </div>
+              <div className="h-16 w-16 shrink-0 rounded-full border-4 border-emerald-500/35 bg-navy-950 flex items-center justify-center font-mono text-sm font-bold text-emerald-300">
+                <bdi dir="ltr">{dashboard.garage_health.health_score}%</bdi>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-navy-900/90 p-5 space-y-2.5">
+              <div className="text-xs font-bold text-white flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-sky-400" />
+                {t("portal.dash.maintCalendar")}
+              </div>
+              {dashboard.garage_health.upcoming_milestones.length === 0 ? (
+                <p className="text-xs text-slate-400">Add a vehicle below to populate renewal and service milestones.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                  {dashboard.garage_health.upcoming_milestones.slice(0, 4).map((ms, idx) => (
+                    <div key={`${ms.plate_number}-${ms.milestone_type}-${idx}`} className="rounded-xl border border-slate-800 bg-navy-950/80 px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white truncate">
+                          <bdi dir="ltr">{ms.plate_number}</bdi> • {ms.milestone_type.replace("_", " ")}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          <bdi dir="ltr">{ms.due_date}</bdi>
+                        </div>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] ${
+                        ms.days_remaining <= 30 ? "bg-amber-500/15 text-amber-300" : "bg-emerald-500/15 text-emerald-300"
+                      }`}>
+                        <bdi dir="ltr">{ms.days_remaining}d</bdi>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* My Garage + Renewal Countdowns */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-navy-900/90 p-5 space-y-4">
@@ -108,13 +165,35 @@ export function PortalMaintenancePage() {
                       <div className="text-sm font-bold text-white">
                         <bdi dir="ltr">{g.year} {g.make} {g.model}</bdi> • <bdi dir="ltr" className="text-gold-400 font-mono">{g.plate_number}</bdi>
                       </div>
-                      <div className="mt-1 flex flex-wrap gap-2 text-[11px]">
-                        <span className={`rounded-full px-2 py-0.5 font-mono ${g.mulkiya_days_remaining <= 30 ? "bg-amber-500/15 text-amber-300" : "bg-emerald-500/15 text-emerald-300"}`}>
-                          <bdi dir="ltr">Mulkiya: {g.mulkiya_days_remaining}d left ({g.mulkiya_expiry})</bdi>
-                        </span>
-                        <span className={`rounded-full px-2 py-0.5 font-mono ${g.insurance_days_remaining <= 30 ? "bg-amber-500/15 text-amber-300" : "bg-sky-500/15 text-sky-300"}`}>
-                          <bdi dir="ltr">Insurance: {g.insurance_days_remaining}d left ({g.insurance_expiry})</bdi>
-                        </span>
+                      <div className="mt-2 space-y-1.5 text-[11px]">
+                        <div>
+                          <div className="flex justify-between font-mono mb-0.5">
+                            <span className="text-slate-300">Mulkiya</span>
+                            <span className={g.mulkiya_days_remaining <= 30 ? "text-amber-300" : "text-emerald-300"}>
+                              <bdi dir="ltr">{g.mulkiya_days_remaining}d left ({g.mulkiya_expiry})</bdi>
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-navy-900 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${g.mulkiya_days_remaining <= 30 ? "bg-amber-400" : "bg-emerald-400"}`}
+                              style={{ width: `${Math.max(8, Math.min(100, Math.round((g.mulkiya_days_remaining / 365) * 100)))}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <div className="flex justify-between font-mono mb-0.5">
+                            <span className="text-slate-300">Insurance</span>
+                            <span className={g.insurance_days_remaining <= 30 ? "text-amber-300" : "text-sky-300"}>
+                              <bdi dir="ltr">{g.insurance_days_remaining}d left ({g.insurance_expiry})</bdi>
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-navy-900 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${g.insurance_days_remaining <= 30 ? "bg-amber-400" : "bg-sky-400"}`}
+                              style={{ width: `${Math.max(8, Math.min(100, Math.round((g.insurance_days_remaining / 365) * 100)))}%` }}
+                            />
+                          </div>
+                        </div>
                       </div>
                     </div>
                     <button

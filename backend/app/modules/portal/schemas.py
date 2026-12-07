@@ -247,3 +247,155 @@ class DeskAssignBranchRequest(BaseModel):
 
 class DeskApproveRequest(BaseModel):
     note: str | None = Field(default=None, max_length=400)
+
+
+class PortalExtendRequest(BaseModel):
+    new_end_date: date
+    notes: str | None = Field(default=None, max_length=400)
+
+
+class PortalActiveRentalItem(BaseModel):
+    enquiry_id: UUID
+    reference_code: str
+    contract_number: str | None = None
+    vehicle_id: UUID | None = None
+    slug: str | None = None
+    vehicle_label: str
+    plate_number: str | None = None
+    branch_name: str | None = None
+    branch_emirate: str | None = None
+    start_date: date
+    end_date: date
+    days_total: int
+    days_remaining: int
+    hours_remaining: int
+    total_aed: float
+    is_overdue: bool
+    estimated_late_fee_aed: float
+    late_fee_policy: str
+    status: str
+
+
+class PortalRentalSummaryItem(BaseModel):
+    enquiry_id: UUID
+    reference_code: str
+    vehicle_id: UUID | None = None
+    slug: str | None = None
+    vehicle_label: str
+    plate_number: str | None = None
+    branch_name: str | None = None
+    branch_emirate: str | None = None
+    start_date: date
+    end_date: date
+    days: int
+    daily_rate_aed: float
+    total_aed: float
+    status: str
+
+
+class PortalServiceTrackerItem(BaseModel):
+    enquiry_id: UUID
+    reference_code: str
+    service_code: str | None = None
+    service_name_en: str
+    service_name_ar: str
+    vehicle_label: str
+    vehicle_plate: str | None = None
+    branch_name: str | None = None
+    preferred_date: date | None = None
+    stage: Literal["received", "inspecting", "in_progress", "ready"]
+    status: str
+    indicative_price_aed: float
+    job_card_number: str | None = None
+    events: list[PortalEnquiryEventRead] = []
+
+
+class PortalMaintenanceMilestone(BaseModel):
+    plate_number: str
+    vehicle_label: str
+    milestone_type: Literal["mulkiya", "insurance", "service_interval"]
+    due_date: date
+    days_remaining: int
+    odometer_km: int
+
+
+class PortalGarageHealthSummary(BaseModel):
+    health_score: int
+    total_vehicles: int
+    expiring_soon_count: int
+    healthy_count: int
+    upcoming_milestones: list[PortalMaintenanceMilestone] = []
+
+
+class PortalLoyaltySummary(BaseModel):
+    tier: Literal["Bronze", "Silver", "Gold", "Platinum"]
+    tier_ar: str
+    points: int
+    lifetime_spend_aed: float
+    next_tier: str | None = None
+    next_tier_ar: str | None = None
+    next_tier_points: int | None = None
+    progress_pct: int
+    perks_en: str
+    perks_ar: str
+
+
+class PortalSpendMonth(BaseModel):
+    month: str
+    rental_aed: float
+    service_aed: float
+    total_aed: float
+
+
+class PortalRecommendedCar(BaseModel):
+    vehicle_id: UUID
+    slug: str
+    make: str
+    model: str
+    year: int
+    category: str
+    branch_name: str
+    branch_emirate: str
+    daily_rate_aed: float
+    reason_en: str
+    reason_ar: str
+
+
+class PortalSeasonalOffer(BaseModel):
+    code: str
+    title_en: str
+    title_ar: str
+    subtitle_en: str
+    subtitle_ar: str
+    badge_en: str
+    badge_ar: str
+    discount_label: str
+    cta_route: str
+
+
+class PortalActivityItem(BaseModel):
+    id: str
+    kind: Literal["rental", "service", "general", "alert"]
+    reference_code: str
+    title_en: str
+    title_ar: str
+    detail: str
+    status: str
+    timestamp: datetime
+    is_unread: bool
+    route: str
+
+
+class PortalDashboardResponse(BaseModel):
+    customer: PortalCustomerRead
+    active_rentals: list[PortalActiveRentalItem] = []
+    upcoming_rentals: list[PortalRentalSummaryItem] = []
+    past_rentals: list[PortalRentalSummaryItem] = []
+    service_tracker: list[PortalServiceTrackerItem] = []
+    garage_health: PortalGarageHealthSummary
+    loyalty: PortalLoyaltySummary
+    spend_chart: list[PortalSpendMonth] = []
+    recommended_cars: list[PortalRecommendedCar] = []
+    seasonal_offers: list[PortalSeasonalOffer] = []
+    activity_feed: list[PortalActivityItem] = []
+    notifications_unread_count: int = 0

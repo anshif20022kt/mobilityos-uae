@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Bell, Car, ClipboardList, Home, LogOut, ShieldAlert, Wrench } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, Car, Check, ClipboardList, Home, LogOut, ShieldAlert, Wrench } from "lucide-react";
 import { NavLink, Navigate, useNavigate } from "react-router-dom";
 import { useLanguage } from "../../app/LanguageContext";
 import { LanguageToggleButton } from "../../components/ShellWidgets";
@@ -9,16 +9,22 @@ import { PortalAssistantWidget } from "./PortalAssistantWidget";
 
 interface PortalNotification {
   id: string;
+  type?: string;
   reference_code: string;
   status: string;
   message: string;
+  message_ar?: string;
+  updated_at?: string;
 }
 
 export function PortalShell({ children }: { children: ReactNode }) {
-  const { t, isRtl } = useLanguage();
+  const { t, lang, isRtl } = useLanguage();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const token = getPortalToken();
   const customer = getStoredPortalCustomer();
+  const [notifOpen, setNotifOpen] = useState(false);
+  const bellWrapRef = useRef<HTMLDivElement | null>(null);
 
   const { data: notifications = [] } = useQuery({
     queryKey: ["portal-notifications"],
@@ -26,6 +32,34 @@ export function PortalShell({ children }: { children: ReactNode }) {
     enabled: Boolean(token),
     refetchInterval: 20000,
   });
+
+  const markAllMut = useMutation({
+    mutationFn: () => portalRequest("/portal/notifications/mark-all-read", { method: "POST" }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["portal-notifications"] });
+      await qc.invalidateQueries({ queryKey: ["portal-dashboard"] });
+      await qc.invalidateQueries({ queryKey: ["portal-enquiries"] });
+    },
+  });
+
+  const markSingleMut = useMutation({
+    mutationFn: (id: string) => portalRequest(`/portal/enquiries/${id}/mark-read`, { method: "POST" }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["portal-notifications"] });
+      await qc.invalidateQueries({ queryKey: ["portal-dashboard"] });
+      await qc.invalidateQueries({ queryKey: ["portal-enquiries"] });
+    },
+  });
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (bellWrapRef.current && !bellWrapRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onOutside);
+    return () => window.removeEventListener("mousedown", onOutside);
+  }, []);
 
   useEffect(() => {
     if (!token) {
@@ -98,16 +132,74 @@ export function PortalShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2">
-            {notifications.length > 0 && (
+            <div ref={bellWrapRef} className="relative">
               <button
                 type="button"
-                onClick={() => navigate("/portal/enquiries")}
-                className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300"
+                aria-label={t("portal.dash.notifCenter")}
+                onClick={() => setNotifOpen((p) => !p)}
+                className={`relative inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  notifications.length > 0
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                    : "border-slate-800 bg-navy-900 text-slate-300 hover:text-white"
+                }`}
               >
-                <Bell className="h-3 w-3" />
-                <span>{notifications.length}</span>
+                <Bell className="h-3.5 w-3.5" />
+                {notifications.length > 0 && <span>{notifications.length}</span>}
               </button>
-            )}
+
+              {notifOpen && (
+                <div className="absolute end-0 mt-2 w-80 max-w-[90vw] rounded-2xl border border-slate-700 bg-navy-900 shadow-2xl z-50 overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5 text-xs">
+                    <span className="font-semibold text-white">{t("portal.dash.notifCenter")}</span>
+                    {notifications.some((n) => n.type !== "rental_alert") && (
+                      <button
+                        type="button"
+                        onClick={() => markAllMut.mutate()}
+                        className="inline-flex items-center gap-1 text-[11px] text-gold-400 hover:underline"
+                      >
+                        <Check className="h-3 w-3" /> {t("portal.dash.markAllRead")}
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-800">
+                    {notifications.length === 0 ? (
+                      <div className="p-4 text-center text-[11px] text-slate-400">
+                        {t("portal.dash.noNotifs")}
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <div key={n.id} className="p-3 text-xs hover:bg-navy-850/60 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-bold text-gold-400">
+                              <bdi dir="ltr">{n.reference_code}</bdi>
+                            </span>
+                            {n.type !== "rental_alert" && (
+                              <button
+                                type="button"
+                                onClick={() => markSingleMut.mutate(n.id)}
+                                className="text-[10px] text-emerald-300 hover:underline"
+                              >
+                                {t("portal.dash.markAllRead").split(" ")[0]}
+                              </button>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              navigate(n.type === "rental_alert" ? "/portal" : "/portal/enquiries");
+                            }}
+                            className="text-start text-[11px] text-slate-200 hover:text-white block w-full"
+                          >
+                            {lang === "ar" && n.message_ar ? n.message_ar : n.message}
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <LanguageToggleButton />
             {customer && (
               <span className="hidden lg:inline text-[11px] font-mono text-slate-400">

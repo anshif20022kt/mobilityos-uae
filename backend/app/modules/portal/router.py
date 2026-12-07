@@ -35,6 +35,7 @@ from app.modules.operations.availability import (
 )
 from app.modules.operations.overdue_service import late_fee_policy_description
 from app.modules.portal.assistant import generate_assistant_reply
+from app.modules.portal.dashboard_service import build_portal_dashboard
 from app.modules.portal.schemas import (
     ADD_ON_RATES_AED,
     PortalAddOnItem,
@@ -43,11 +44,13 @@ from app.modules.portal.schemas import (
     PortalChatMessageRead,
     PortalChatRequest,
     PortalCustomerRead,
+    PortalDashboardResponse,
     PortalEnquiryCreateGeneral,
     PortalEnquiryCreateRental,
     PortalEnquiryCreateService,
     PortalEnquiryEventRead,
     PortalEnquiryRead,
+    PortalExtendRequest,
     PortalGarageCreate,
     PortalGarageRead,
     PortalGarageUpdate,
@@ -762,6 +765,126 @@ async def mark_my_enquiry_read(
     await db.commit()
     await db.refresh(enq)
     return await _serialize_enquiry(db, enq)
+
+
+@portal_router.get(
+    "/dashboard",
+    response_model=PortalDashboardResponse,
+    summary="Rich customer-scoped portal dashboard (active countdowns, service tracker, garage health, loyalty, spend)",
+)
+async def get_portal_dashboard(
+    customer: PortalCustomer = Depends(get_current_portal_customer),
+    db: AsyncSession = Depends(get_db),
+) -> PortalDashboardResponse:
+    return await build_portal_dashboard(db, customer=customer)
+
+
+@portal_router.post(
+    "/rentals/{enquiry_id}/extend-request",
+    response_model=PortalEnquiryRead,
+    summary="Customer requests extension of an active or approved rental (routed to Customer Desk for approval)",
+)
+async def request_rental_extension(
+    enquiry_id: UUID,
+    payload: PortalExtendRequest,
+    customer: PortalCustomer = Depends(get_current_portal_customer),
+    db: AsyncSession = Depends(get_db),
+) -> PortalEnquiryRead:
+    enq = await db.scalar(
+        select(PortalEnquiry).where(
+            PortalEnquiry.id == enquiry_id,
+            PortalEnquiry.customer_id == customer.id,
+        )
+    )
+    if enq is None or enq.enquiry_type != "rental":
+        raise AppError(code="RENTAL_NOT_FOUND", message="Rental booking not found.", status_code=404)
+    if enq.status not in ("approved", "under_review"):
+        raise AppError(
+            code="EXTENSION_NOT_ELIGIBLE",
+            message="Only active or approved rentals can request an extension.",
+            status_code=400,
+        )
+    current_end = enq.end_date or date.today()
+    if payload.new_end_date <= current_end:
+        raise AppError(
+            code="INVALID_EXTENSION_DATE",
+            message="New return date must be after your current scheduled return date.",
+            status_code=400,
+        )
+    if (payload.new_end_date - current_end).days > 90:
+        raise AppError(
+            code="EXTENSION_WINDOW_TOO_LONG",
+            message="Single extension requests are capped at 90 days.",
+            status_code=400,
+        )
+
+    if enq.vehicle_id:
+        veh = await db.scalar(select(FleetVehicle).where(FleetVehicle.id == enq.vehicle_id))
+        if veh is not None:
+            contracts = (
+                await db.scalars(select(RentalContract).where(RentalContract.vehicle_id == veh.id))
+            ).all()
+            jobs = (
+                await db.scalars(select(WorkshopJobCard).where(WorkshopJobCard.vehicle_id == veh.id))
+            ).all()
+            # Exclude customer's own linked contract from conflict check
+            other_contracts = [c for c in contracts if c.id != enq.created_contract_id]
+            avail_state, reason, _, _ = evaluate_vehicle_availability(
+                veh,
+                contracts=other_contracts,
+                workshop_jobs=jobs,
+                check_start=current_end,
+                check_end=payload.new_end_date,
+            )
+            if avail_state != "available":
+                raise AppError(
+                    code="EXTENSION_UNAVAILABLE",
+                    message=reason or "Vehicle has a conflicting reservation during the requested extension window.",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+
+    clean_note = sanitize_plain_text(payload.notes, max_len=380)
+    event_note = f"Customer requested extension through {payload.new_end_date.isoformat()}"
+    if clean_note:
+        event_note = f"{event_note} — {clean_note}"
+
+    enq.is_unread_admin = True
+    db.add(
+        PortalEnquiryEvent(
+            enquiry_id=enq.id,
+            actor_type="customer",
+            actor_label=customer.name or customer.email,
+            event_type="extension_requested",
+            status_from=enq.status,
+            status_to=enq.status,
+            note=event_note,
+        )
+    )
+    await db.commit()
+    await db.refresh(enq)
+    return await _serialize_enquiry(db, enq)
+
+
+@portal_router.post(
+    "/notifications/mark-all-read",
+    summary="Mark all unread customer enquiry notifications as read",
+)
+async def mark_all_portal_notifications_read(
+    customer: PortalCustomer = Depends(get_current_portal_customer),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    unread = (
+        await db.scalars(
+            select(PortalEnquiry).where(
+                PortalEnquiry.customer_id == customer.id,
+                PortalEnquiry.is_unread_customer.is_(True),
+            )
+        )
+    ).all()
+    for row in unread:
+        row.is_unread_customer = False
+    await db.commit()
+    return {"updated_count": len(unread)}
 
 
 @portal_router.get("/notifications", summary="In-portal notifications for status changes and overdue alerts")

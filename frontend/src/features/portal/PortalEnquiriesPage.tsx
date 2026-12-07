@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ClipboardList } from "lucide-react";
+import { Check, ClipboardList, RotateCw } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../../app/LanguageContext";
 import { StatusBadge } from "../../components/StatusBadge";
-import type { PortalEnquiry } from "../../types/api";
+import type { PortalDashboardResponse, PortalEnquiry } from "../../types/api";
 import { PortalShell } from "./PortalShell";
 import { portalRequest } from "./portalApi";
 
 const TIMELINE_STEPS = ["submitted", "under_review", "approved", "completed"] as const;
+const SERVICE_STAGE_STEPS = ["received", "inspecting", "in_progress", "ready"] as const;
 
 export function PortalEnquiriesPage() {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const qc = useQueryClient();
 
   const { data: enquiries = [], isLoading } = useQuery({
@@ -17,20 +20,50 @@ export function PortalEnquiriesPage() {
     queryFn: () => portalRequest<PortalEnquiry[]>("/portal/enquiries"),
   });
 
+  const { data: dashboard } = useQuery({
+    queryKey: ["portal-dashboard"],
+    queryFn: () => portalRequest<PortalDashboardResponse>("/portal/dashboard"),
+  });
+
+  const trackerById = new Map(
+    (dashboard?.service_tracker ?? []).map((item) => [item.enquiry_id, item]),
+  );
+
   const markReadMut = useMutation({
     mutationFn: (id: string) => portalRequest(`/portal/enquiries/${id}/mark-read`, { method: "POST" }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["portal-enquiries"] });
       await qc.invalidateQueries({ queryKey: ["portal-notifications"] });
+      await qc.invalidateQueries({ queryKey: ["portal-dashboard"] });
+    },
+  });
+
+  const markAllReadMut = useMutation({
+    mutationFn: () => portalRequest("/portal/notifications/mark-all-read", { method: "POST" }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["portal-enquiries"] });
+      await qc.invalidateQueries({ queryKey: ["portal-notifications"] });
+      await qc.invalidateQueries({ queryKey: ["portal-dashboard"] });
     },
   });
 
   return (
     <PortalShell>
       <div className="space-y-5">
-        <div className="flex items-center gap-2 text-xl font-bold text-white">
-          <ClipboardList className="h-5 w-5 text-gold-400" />
-          <h1>{t("portal.enquiries.title")}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xl font-bold text-white">
+            <ClipboardList className="h-5 w-5 text-gold-400" />
+            <h1>{t("portal.enquiries.title")}</h1>
+          </div>
+          {enquiries.some((e) => e.is_unread_customer) && (
+            <button
+              type="button"
+              onClick={() => markAllReadMut.mutate()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+            >
+              <Check className="h-3.5 w-3.5" /> {t("portal.dash.markAllRead")}
+            </button>
+          )}
         </div>
 
         {isLoading ? (
@@ -99,27 +132,60 @@ export function PortalEnquiriesPage() {
                     )}
                   </div>
 
-                  {/* Visual Status Stepper */}
-                  <div className="grid grid-cols-4 gap-2 text-[10px]">
-                    {TIMELINE_STEPS.map((st, idx) => {
-                      const lbl = idx === 2 ? terminalLabel : st;
-                      const done = idx <= activeIdx;
-                      return (
-                        <div
-                          key={st}
-                          className={`rounded-lg border px-2.5 py-1.5 text-center font-medium ${
-                            done
-                              ? enq.status === "declined" && idx === 2
-                                ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                              : "border-slate-800 bg-navy-950/60 text-slate-500"
-                          }`}
-                        >
-                          {lbl.replace("_", " ")}
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {/* Visual Status Stepper (Workshop stages for service, approval stepper for rentals) */}
+                  {enq.enquiry_type === "service" && enq.status !== "declined" ? (
+                    <div className="grid grid-cols-4 gap-2 text-[10px]">
+                      {SERVICE_STAGE_STEPS.map((stage, idx) => {
+                        const liveStage = trackerById.get(enq.id)?.stage ?? "received";
+                        const done = idx <= SERVICE_STAGE_STEPS.indexOf(liveStage);
+                        return (
+                          <div
+                            key={stage}
+                            className={`rounded-lg border px-2.5 py-1.5 text-center font-medium ${
+                              done
+                                ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
+                                : "border-slate-800 bg-navy-950/60 text-slate-500"
+                            }`}
+                          >
+                            {t(`portal.dash.stage.${stage}`)}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-4 gap-2 text-[10px]">
+                      {TIMELINE_STEPS.map((st, idx) => {
+                        const lbl = idx === 2 ? terminalLabel : st;
+                        const done = idx <= activeIdx;
+                        return (
+                          <div
+                            key={st}
+                            className={`rounded-lg border px-2.5 py-1.5 text-center font-medium ${
+                              done
+                                ? enq.status === "declined" && idx === 2
+                                  ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                                : "border-slate-800 bg-navy-950/60 text-slate-500"
+                            }`}
+                          >
+                            {lbl.replace("_", " ")}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {enq.enquiry_type === "rental" && enq.status === "completed" && enq.vehicle_id && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/portal/cars?car=${enq.vehicle_id}`)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-gold-500/15 border border-gold-500/35 px-3 py-1.5 text-[11px] font-semibold text-gold-300 hover:bg-gold-500/25"
+                      >
+                        <RotateCw className="h-3 w-3" /> {t("portal.dash.quickRebook")}
+                      </button>
+                    </div>
+                  )}
 
                   {enq.notes && (
                     <div className="rounded-lg bg-navy-950/70 px-3 py-2 text-xs text-slate-300 whitespace-pre-wrap">
