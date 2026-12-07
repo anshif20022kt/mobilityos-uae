@@ -47,9 +47,13 @@ export const AGENT_PROMPT_PRESETS: Record<string, string[]> = {
     "Audit suppliers with low SLA scores and list POs awaiting approval.",
     "Check spare parts reorder risks across our UAE service workshops.",
   ],
-  document_compliance: [
+  document_intelligence: [
     "List flagged OCR documents with missing TRN or mismatched VAT totals.",
     "Summarize compliance documents awaiting human verification.",
+  ],
+  rental_operations: [
+    "Scan due-today and overdue UAE rental contracts and draft EN/AR reminders.",
+    "Summarize estimated late fees and overdue agreements awaiting coordinator escalation.",
   ],
 };
 

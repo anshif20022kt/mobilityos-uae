@@ -39,7 +39,14 @@ from app.models.operations import (
 )
 from app.models.platform_r16 import ErpSyncQueueItem
 from app.modules.ai_agents.erp_adapters import get_erp_adapter
+from app.modules.ai_agents.r23_ai_service import (
+    _ml_maintenance_risk_scores,
+    answer_fleet_copilot,
+    build_daily_briefing,
+    build_pricing_suggestions,
+)
 from app.modules.operations.helpers import apply_branch_scope, apply_optional_branch_scope
+from app.modules.operations.overdue_service import compute_estimated_late_fee
 from app.services.audit_service import record_audit_event
 
 ai_router = APIRouter(prefix="/ai", tags=["AI Business Intelligence & Agents"])
@@ -88,7 +95,22 @@ AGENT_CATALOG: dict[str, dict[str, Any]] = {
         "tools": ["tool_document_mismatches", "tool_rag_policy_search"],
         "requires_approval_on_action": False,
     },
+    "rental_operations": {
+        "name": "Rental Operations Agent",
+        "required_permission": "rentals:read",
+        "purpose": "Scans due-today, due-in-24h, and overdue contracts; drafts EN/AR WhatsApp/SMS reminders & queues manager escalations (never auto-executes).",
+        "tools": ["tool_rental_return_tracker", "tool_overdue_fee_estimator", "tool_queue_approval"],
+        "requires_approval_on_action": True,
+    },
 }
+
+
+class CopilotQuestionRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=600)
+
+
+class DraftMaintenanceJobsRequest(BaseModel):
+    vehicle_ids: list[UUID] | None = None
 
 
 class AgentInvokeRequest(BaseModel):
@@ -252,6 +274,29 @@ async def _run_controlled_tools(
         facts["documents"] = {"total_documents": len(docs), "flagged_documents": flagged}
         tools.append("tool_document_mismatches")
 
+    if agent_id in ("executive_intelligence", "rental_operations"):
+        today = date.today()
+        contracts = (await db.scalars(apply_branch_scope(select(RentalContract), RentalContract, ctx))).all()
+        overdue = [c for c in contracts if c.status == "overdue" or (c.status == "active" and c.end_date < today)]
+        due_today = [c for c in contracts if c.status == "active" and c.end_date == today]
+        due_24h = [c for c in contracts if c.status == "active" and c.end_date == today + timedelta(days=1)]
+        total_late = sum(float(compute_estimated_late_fee(c, today=today)) for c in overdue)
+        facts["rental_operations"] = {
+            "active_total": sum(1 for c in contracts if c.status in ("active", "overdue")),
+            "overdue_count": len(overdue),
+            "overdue_contracts": [c.contract_number for c in overdue[:6]],
+            "due_today_count": len(due_today),
+            "due_24h_count": len(due_24h),
+            "estimated_late_fees_aed": round(total_late, 2),
+        }
+        tools.extend(["tool_rental_return_tracker", "tool_overdue_fee_estimator"])
+        if agent_id == "rental_operations" and overdue:
+            first_rc = overdue[0]
+            app_summary = f"Escalate overdue return {first_rc.contract_number} & send EN/AR reminder (est. fee AED {compute_estimated_late_fee(first_rc, today=today):,.2f})"
+            app_amount = float(compute_estimated_late_fee(first_rc, today=today))
+            app_res_type = "rental_contract"
+            app_res_id = str(first_rc.id)
+
     return facts, tools, app_summary, app_amount, app_res_type, app_res_id
 
 
@@ -317,6 +362,11 @@ async def _synthesize_response(state: AgentState) -> dict[str, Any]:
         lines.append(
             f"• Document OCR: {d['total_documents']} documents indexed, {len(d['flagged_documents'])} flagged with mismatches/missing fields."
         )
+    if "rental_operations" in facts_json:
+        r = facts_json["rental_operations"]
+        lines.append(
+            f"• Rental Operations: {r['overdue_count']} overdue ({', '.join(r['overdue_contracts']) or 'None'}), {r['due_today_count']} due today, {r['due_24h_count']} due in 24h; est. late fees AED {r['estimated_late_fees_aed']:,.2f}. Draft EN/AR reminders ready for approval."
+        )
     if state.get("approval_summary"):
         lines.append(f"• Governance Guardrail: Action requires human approval -> \"{state['approval_summary']}\"")
     if cites:
@@ -325,7 +375,7 @@ async def _synthesize_response(state: AgentState) -> dict[str, Any]:
     return {"response_text": "\n".join(lines), "confidence_score": 89.5}
 
 
-@ai_router.get("/agents", summary="List the 6 specialized LangGraph AI agents")
+@ai_router.get("/agents", summary="List the 7 specialized LangGraph AI agents")
 async def list_agents(
     ctx: TenantContext = Depends(require_permission("ai:read")),
 ) -> list[dict]:
@@ -497,6 +547,115 @@ async def invoke_agent(
         "approval_request_id": str(approval_id) if approval_id else None,
         "duration_ms": duration_ms,
     }
+
+
+@ai_router.get("/pricing-suggestions", summary="Display-only Rule-Based dynamic pricing suggestions")
+async def get_pricing_suggestions(
+    ctx: TenantContext = Depends(require_permission("ai:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    if not (ctx.has_permission("rentals:read") or ctx.has_permission("fleet:read")):
+        raise AppError(code="FORBIDDEN", message="Requires rentals:read or fleet:read permission.", status_code=403)
+    return await build_pricing_suggestions(ctx, db)
+
+
+@ai_router.get("/predictive-maintenance", summary="Scikit-learn synthetic-prior predictive maintenance alerts")
+async def get_predictive_maintenance(
+    ctx: TenantContext = Depends(require_permission("ai:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    if not (ctx.has_permission("fleet:read") or ctx.has_permission("workshop:read")):
+        raise AppError(code="FORBIDDEN", message="Requires fleet:read or workshop:read permission.", status_code=403)
+    vehicles = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
+    jobs = (await db.scalars(apply_branch_scope(select(WorkshopJobCard), WorkshopJobCard, ctx))).all()
+    return _ml_maintenance_risk_scores(vehicles, jobs)
+
+
+@ai_router.post(
+    "/predictive-maintenance/draft-jobs",
+    summary="Draft pending-approval workshop job cards for high-risk vehicles (human approval required)",
+)
+async def draft_predictive_maintenance_jobs(
+    payload: DraftMaintenanceJobsRequest,
+    ctx: TenantContext = Depends(require_permission("ai:execute")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    enforce_permission(ctx, "workshop:write")
+    vehicles = (await db.scalars(apply_branch_scope(select(FleetVehicle), FleetVehicle, ctx))).all()
+    jobs = (await db.scalars(apply_branch_scope(select(WorkshopJobCard), WorkshopJobCard, ctx))).all()
+    risks = _ml_maintenance_risk_scores(vehicles, jobs)
+    target_ids = {str(v) for v in payload.vehicle_ids} if payload.vehicle_ids else None
+    candidates = [
+        r
+        for r in risks
+        if (target_ids and r["vehicle_id"] in target_ids) or (not target_ids and r["band"] == "high")
+    ][:5]
+
+    drafted_ids: list[str] = []
+    for item in candidates:
+        existing_pending = await db.scalar(
+            select(ApprovalRequest).where(
+                ApprovalRequest.company_id == ctx.company.id,
+                ApprovalRequest.request_type == "predictive_maintenance_job_draft",
+                ApprovalRequest.resource_id == item["vehicle_id"],
+                ApprovalRequest.status == "pending",
+            )
+        )
+        if existing_pending is not None:
+            drafted_ids.append(str(existing_pending.id))
+            continue
+
+        veh = next((v for v in vehicles if str(v.id) == item["vehicle_id"]), None)
+        app = ApprovalRequest(
+            company_id=ctx.company.id,
+            branch_id=veh.branch_id if veh else (ctx.active_branch.id if ctx.active_branch else None),
+            request_type="predictive_maintenance_job_draft",
+            resource_type="fleet_vehicle",
+            resource_id=item["vehicle_id"],
+            requested_by_id=ctx.user.id,
+            requested_by_actor=f"Predictive Maintenance AI ({ctx.user.email})",
+            amount_aed=Decimal("950.00"),
+            summary=f"Approve draft workshop inspection for {item['plate_number']} ({item['make_model']}) — ML Risk {item['risk_score_pct']}%",
+            payload={
+                "model_label": item["model_label"],
+                "risk_score_pct": item["risk_score_pct"],
+                "reasons": item["reasons"],
+            },
+            status="pending",
+        )
+        db.add(app)
+        await db.flush()
+        drafted_ids.append(str(app.id))
+
+    await record_audit_event(
+        db,
+        action="ai:predictive_maintenance_drafted",
+        resource_type="approval_request",
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        branch_id=ctx.active_branch.id if ctx.active_branch else None,
+        after_state={"draft_count": len(drafted_ids), "approval_ids": drafted_ids},
+    )
+    await db.commit()
+    return {"drafted_count": len(drafted_ids), "approval_request_ids": drafted_ids, "status": "pending_approval"}
+
+
+@ai_router.post("/copilot", summary="Admin Fleet Copilot live RBAC-scoped DB Q&A")
+async def fleet_copilot_qa(
+    payload: CopilotQuestionRequest,
+    ctx: TenantContext = Depends(require_permission("ai:execute")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return await answer_fleet_copilot(ctx, db, payload.question)
+
+
+@ai_router.get("/daily-briefing", summary="Scoped EN/AR Daily Operations Briefing Card")
+async def get_daily_briefing(
+    ctx: TenantContext = Depends(require_permission("dashboard:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return await build_daily_briefing(ctx, db)
 
 
 @ai_router.get("/ml-models", summary="Scikit-learn Predictive ML suite on live scoped entities")

@@ -8,6 +8,7 @@ import {
   MessageSquareText,
   Send,
   ShieldAlert,
+  Sparkles,
   XCircle,
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -35,7 +36,7 @@ interface DeskDetailResponse {
 
 export function CustomerDeskPage() {
   const { accessToken, companyId, branchId, user, hasPermission } = useAuth();
-  const { t, isRtl } = useLanguage();
+  const { t, lang, isRtl } = useLanguage();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -112,6 +113,27 @@ export function CustomerDeskPage() {
       }),
     enabled: Boolean(accessToken && companyId && activeId && hasPermission("portal:read")),
   });
+
+  const { data: triageList = [] } = useQuery({
+    queryKey: ["customer-desk-triage", companyId, branchId],
+    queryFn: () =>
+      apiRequest<
+        Array<{
+          enquiry_id: string;
+          reference_code: string;
+          urgency_score: number;
+          priority_band: "urgent" | "normal" | "low";
+          suggested_decision: "approve" | "decline" | "reply";
+          triage_label: string;
+          reasons_en: string[];
+          reasons_ar: string[];
+        }>
+      >("/customer-desk/enquiries/triage", {
+        tenant: { accessToken, companyId, branchId },
+      }),
+    enabled: Boolean(accessToken && companyId && hasPermission("portal:read")),
+  });
+  const triageById = new Map((Array.isArray(triageList) ? triageList : []).map((tr) => [tr.enquiry_id, tr]));
 
   const selected = detailData?.enquiry ?? items.find((i) => i.id === activeId) ?? null;
   const transcript = detailData?.chat_transcript ?? [];
@@ -406,7 +428,20 @@ export function CustomerDeskPage() {
                           </span>
                         )}
                       </div>
-                      <StatusBadge status={item.status} />
+                      <div className="flex items-center gap-1.5">
+                        {triageById.get(item.id) && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold ${
+                              triageById.get(item.id)!.priority_band === "urgent"
+                                ? "bg-rose-500/20 text-rose-300"
+                                : "bg-sky-500/15 text-sky-300"
+                            }`}
+                          >
+                            <bdi dir="ltr">{triageById.get(item.id)!.urgency_score}</bdi>
+                          </span>
+                        )}
+                        <StatusBadge status={item.status} />
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -530,6 +565,49 @@ export function CustomerDeskPage() {
                     Decline Reason
                   </div>
                   <p className="text-xs text-rose-100 whitespace-pre-wrap">{selected.decline_reason}</p>
+                </div>
+              )}
+
+              {/* Rule-Based Enquiry Triage Suggestion */}
+              {selected && triageById.get(selected.id) && (
+                <div className="rounded-xl border border-gold-500/30 bg-gold-500/5 p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-gold-300">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>{t("desk.triage.title")}</span>
+                      <span className="font-mono text-[10px] rounded bg-navy-950 px-1.5 py-0.5 text-slate-300">
+                        <bdi dir="ltr">Score {triageById.get(selected.id)!.urgency_score}/100</bdi>
+                      </span>
+                    </div>
+                    {hasManagePerm && !isSupervisorRestricted && (
+                      <button
+                        type="button"
+                        disabled={approveMutation.isPending || declineMutation.isPending}
+                        onClick={() => {
+                          const tr = triageById.get(selected.id)!;
+                          if (tr.suggested_decision === "approve" && canActOnSelected) {
+                            approveMutation.mutate(selected.id);
+                          } else if (tr.suggested_decision === "decline") {
+                            setShowDeclineBox(true);
+                            setDeclineReason(tr.reasons_en.join("; "));
+                          } else {
+                            setReplyText("Thank you — our UAE concierge team is reviewing your request now.");
+                          }
+                        }}
+                        className="rounded-lg bg-gold-500 px-2.5 py-1 text-[11px] font-semibold text-navy-950 hover:bg-gold-400"
+                      >
+                        {t("desk.triage.apply")} ({triageById.get(selected.id)!.suggested_decision})
+                      </button>
+                    )}
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-slate-300 list-disc ps-4">
+                    {(lang === "ar"
+                      ? triageById.get(selected.id)!.reasons_ar
+                      : triageById.get(selected.id)!.reasons_en
+                    ).map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
 

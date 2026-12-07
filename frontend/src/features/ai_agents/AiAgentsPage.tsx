@@ -56,6 +56,8 @@ export function AiAgentsPage() {
   const [proposeAction, setProposeAction] = useState(true);
   const [invokeErr, setInvokeErr] = useState<string | null>(null);
   const [suiteOut, setSuiteOut] = useState<SuiteOutput | null>(null);
+  const [copilotQ, setCopilotQ] = useState("How many overdue rentals and expiring Mulkiya in 30 days?");
+  const [copilotAns, setCopilotAns] = useState<{ answer: string; citations: string[]; source_label: string } | null>(null);
 
   const presetPrompts = AGENT_PROMPT_PRESETS[selectedAgent] ?? DEFAULT_AGENT_PROMPTS;
 
@@ -85,6 +87,53 @@ export function AiAgentsPage() {
       customer_segmentation: Array<{ customer: string; ltv_aed: number; churn_risk: number; ml_cluster: string }>;
     }>("/ai/ml-models", { tenant }),
     enabled: Boolean(accessToken && companyId && hasPermission("ai:read") && tab === "ml"),
+  });
+
+  const { data: pricingSuggestions = [] } = useQuery({
+    queryKey: ["ai-pricing-suggestions", companyId, branchId],
+    queryFn: () =>
+      apiRequest<
+        Array<{
+          vehicle_id: string;
+          plate_number: string;
+          make_model: string;
+          current_daily_rate_aed: number;
+          suggested_daily_rate_aed: number;
+          delta_pct: number;
+          label: string;
+          reasons: string[];
+        }>
+      >("/ai/pricing-suggestions", { tenant }),
+    enabled: Boolean(
+      accessToken &&
+        companyId &&
+        hasPermission("ai:read") &&
+        (hasPermission("rentals:read") || hasPermission("fleet:read")) &&
+        tab === "ml",
+    ),
+  });
+
+  const { data: predMaint = [] } = useQuery({
+    queryKey: ["ai-pred-maint", companyId, branchId],
+    queryFn: () =>
+      apiRequest<
+        Array<{
+          vehicle_id: string;
+          plate_number: string;
+          make_model: string;
+          risk_score_pct: number;
+          band: string;
+          model_label: string;
+          reasons: string[];
+        }>
+      >("/ai/predictive-maintenance", { tenant }),
+    enabled: Boolean(
+      accessToken &&
+        companyId &&
+        hasPermission("ai:read") &&
+        (hasPermission("fleet:read") || hasPermission("workshop:read")) &&
+        tab === "ml",
+    ),
   });
 
   const { data: connectors = [] } = useQuery({
@@ -138,6 +187,45 @@ export function AiAgentsPage() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["integrations-sync-queue"] });
     },
+  });
+
+  const copilotMut = useMutation({
+    mutationFn: () =>
+      apiRequest<{ answer: string; citations: string[]; source_label: string }>("/ai/copilot", {
+        method: "POST",
+        tenant,
+        body: JSON.stringify({ question: copilotQ }),
+      }),
+    onSuccess: (res) => setCopilotAns(res),
+    onError: (err) =>
+      showToast({
+        variant: "error",
+        title: "Copilot request failed",
+        message: err instanceof ApiError ? err.message : "Permission or API error",
+      }),
+  });
+
+  const draftJobsMut = useMutation({
+    mutationFn: () =>
+      apiRequest<{ drafted_count: number; status: string }>("/ai/predictive-maintenance/draft-jobs", {
+        method: "POST",
+        tenant,
+        body: JSON.stringify({}),
+      }),
+    onSuccess: async (res) => {
+      await qc.invalidateQueries({ queryKey: ["auto-approvals"] });
+      showToast({
+        variant: "success",
+        title: "Draft Job Cards Queued",
+        message: `${res.drafted_count} approval request(s) queued for Workshop Manager sign-off.`,
+      });
+    },
+    onError: (err) =>
+      showToast({
+        variant: "error",
+        title: "Drafting failed",
+        message: err instanceof ApiError ? err.message : "Requires workshop:write & ai:execute",
+      }),
   });
 
   return (
@@ -253,6 +341,43 @@ export function AiAgentsPage() {
             </div>
           )}
 
+          {/* Admin Fleet Copilot Q&A */}
+          {hasPermission("ai:execute") && (
+            <div className="rounded-xl border border-sky-500/30 bg-navy-900/90 p-5 space-y-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-sky-400" /> {t("ai.copilot.title")}
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">{t("ai.copilot.subtitle")}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  value={copilotQ}
+                  onChange={(e) => setCopilotQ(e.target.value)}
+                  placeholder={t("ai.copilot.placeholder")}
+                  className="flex-1 min-w-[240px] rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  disabled={copilotMut.isPending || !copilotQ.trim()}
+                  onClick={() => copilotMut.mutate()}
+                  className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-navy-950 hover:bg-sky-400 disabled:opacity-50"
+                >
+                  {t("ai.copilot.askBtn")}
+                </button>
+              </div>
+              {copilotAns && (
+                <div className="rounded-lg border border-slate-800 bg-navy-950 p-3.5 text-xs space-y-1.5">
+                  <div className="flex justify-between text-[10px] font-mono text-sky-300">
+                    <span>{copilotAns.source_label}</span>
+                    <span>Citations: {copilotAns.citations.join(", ")}</span>
+                  </div>
+                  <div className="whitespace-pre-line text-slate-200">{copilotAns.answer}</div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span className="font-semibold text-white">{t("ai.runHistory")} <bdi dir="ltr">({runs.length})</bdi></span>
@@ -325,6 +450,59 @@ export function AiAgentsPage() {
                   <span className="font-mono text-sky-300 shrink-0"><bdi dir="ltr">{cs.ml_cluster} • AED {cs.ltv_aed.toLocaleString()}</bdi></span>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Predictive Maintenance Draft Queue + Dynamic Pricing Suggestions */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-white">Predictive Maintenance & Draft Job Queue</h3>
+                {hasPermission("ai:execute") && hasPermission("workshop:write") && (
+                  <button
+                    type="button"
+                    disabled={draftJobsMut.isPending}
+                    onClick={() => draftJobsMut.mutate()}
+                    className="rounded-lg bg-gold-500 px-3 py-1.5 text-[11px] font-semibold text-navy-950 hover:bg-gold-400 disabled:opacity-50"
+                  >
+                    {t("ai.predMaint.draftBtn")}
+                  </button>
+                )}
+              </div>
+              <div className="space-y-2 max-h-72 overflow-y-auto">
+                {(Array.isArray(predMaint) ? predMaint : []).slice(0, 6).map((pm) => (
+                  <div key={pm.vehicle_id} className="rounded-lg border border-slate-800 bg-navy-950 p-2.5 space-y-1">
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-white">
+                        <bdi dir="ltr">{pm.plate_number}</bdi> • {pm.make_model}
+                      </span>
+                      <span className={`font-mono ${pm.band === "high" ? "text-rose-400" : "text-emerald-400"}`}>
+                        <bdi dir="ltr">{pm.risk_score_pct}% ({pm.band})</bdi>
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400">{pm.reasons.join(" • ")}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-navy-900/90 p-5 space-y-3 text-xs">
+              <h3 className="text-sm font-semibold text-white">{t("ai.pricing.title")}</h3>
+              <div className="space-y-2 max-h-72 overflow-y-auto">
+                {(Array.isArray(pricingSuggestions) ? pricingSuggestions : []).slice(0, 6).map((ps) => (
+                  <div key={ps.vehicle_id} className="rounded-lg border border-slate-800 bg-navy-950 p-2.5 space-y-1">
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-white">
+                        <bdi dir="ltr">{ps.plate_number}</bdi> • {ps.make_model}
+                      </span>
+                      <span className="font-mono text-gold-300">
+                        <bdi dir="ltr">AED {ps.current_daily_rate_aed} → AED {ps.suggested_daily_rate_aed} ({ps.delta_pct >= 0 ? `+${ps.delta_pct}` : ps.delta_pct}%)</bdi>
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400">{ps.reasons.join(" • ")}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

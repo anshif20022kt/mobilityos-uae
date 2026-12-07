@@ -782,5 +782,15 @@
   "portal.dash.markAllRead": "Mark all read",
   "portal.dash.noNotifs": "You are all caught up — no unread updates.",
   "portal.dash.garageHealth": "Garage Health Score",
-  "portal.dash.maintCalendar": "Upcoming UAE Maintenance & Renewal Calendar"
+  "portal.dash.maintCalendar": "Upcoming UAE Maintenance & Renewal Calendar",
+  "ai.copilot.title": "Admin Fleet Copilot (Live DB Q&A)",
+  "ai.copilot.subtitle": "Ask operational questions across rentals, Mulkiya expiry, approvals, and branch utilization.",
+  "ai.copilot.placeholder": "Ask Fleet Copilot (e.g., How many overdue rentals? Which Mulkiya expire soon?)",
+  "ai.copilot.askBtn": "Ask Copilot",
+  "ai.pricing.title": "Dynamic Pricing Suggestions (Display Only — Rule-Based)",
+  "ai.predMaint.draftBtn": "Draft Pending-Approval Job Cards",
+  "desk.triage.title": "Rule-Based Enquiry Triage",
+  "desk.triage.apply": "Apply Suggestion",
+  "dash.briefing.title": "Daily Operations AI Briefing",
+  "portal.cars.bestValue": "Best Value for Your Dates"
 }

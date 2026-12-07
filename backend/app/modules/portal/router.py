@@ -435,12 +435,34 @@ async def portal_list_cars(
             )
         )
 
+    best_car = None
+    avail_only = [i for i in items if i.availability_state == "available"]
+    if avail_only:
+        best_car = min(
+            avail_only,
+            key=lambda x: (
+                float(x.quote.total_aed) if x.quote else float(x.daily_rate_aed),
+                -x.seats,
+            ),
+        )
+
     return PortalCarsResponse(
         items=items,
         total=len(items),
         available_count=sum(1 for i in items if i.availability_state == "available"),
         start_date=check_start if include_quote else None,
         end_date=check_end if include_quote else None,
+        best_value_car_id=best_car.id if best_car else None,
+        best_value_reason_en=(
+            f"Best Value for Your Dates: AED {float(best_car.daily_rate_aed):.0f}/day • {best_car.seats} seats • {best_car.fuel_type.title()} (Rule-Based)"
+            if best_car
+            else None
+        ),
+        best_value_reason_ar=(
+            f"أفضل قيمة لتواريخك: {float(best_car.daily_rate_aed):.0f} درهم/يوم • {best_car.seats} مقاعد (اختيار ذكي)"
+            if best_car
+            else None
+        ),
     )
 
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Fuel, MapPin, Search, Users, X } from "lucide-react";
+import { CheckCircle2, Fuel, MapPin, Search, Sparkles, Users, X } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLanguage } from "../../app/LanguageContext";
 import { useToast } from "../../components/ToastContext";
@@ -63,9 +63,14 @@ export function PortalCarsPage() {
   const { data, isLoading } = useQuery({
     queryKey: ["portal-cars", queryQs],
     queryFn: () =>
-      portalRequest<{ items: PortalCarItem[]; total: number; available_count: number }>(
-        `/portal/cars?${queryQs}`,
-      ),
+      portalRequest<{
+        items: PortalCarItem[];
+        total: number;
+        available_count: number;
+        best_value_car_id?: string | null;
+        best_value_reason_en?: string | null;
+        best_value_reason_ar?: string | null;
+      }>(`/portal/cars?${queryQs}`),
     enabled: validDates,
   });
 
@@ -196,6 +201,25 @@ export function PortalCarsPage() {
               {maxRate >= 1200 ? "All" : `≤ AED ${maxRate}`}
             </bdi>
           </div>
+          {data?.best_value_car_id && (
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-emerald-200">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                <span className="font-semibold">{t("portal.cars.bestValue")}:</span>
+                <span>{lang === "ar" ? data.best_value_reason_ar : data.best_value_reason_en}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const winner = items.find((c) => c.id === data.best_value_car_id);
+                  if (winner) setActiveCar(winner);
+                }}
+                className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-navy-950 hover:bg-emerald-400"
+              >
+                {t("portal.cars.requestBooking")}
+              </button>
+            </div>
+          )}
         </div>
 
         {isLoading ? (
@@ -207,8 +231,15 @@ export function PortalCarsPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {items.map((car) => (
-              <div key={car.id} className="rounded-xl border border-slate-800 bg-navy-900/90 p-4 flex flex-col justify-between gap-3">
+              <div key={car.id} className={`rounded-xl border bg-navy-900/90 p-4 flex flex-col justify-between gap-3 ${
+                data?.best_value_car_id === car.id ? "border-emerald-500/60 ring-1 ring-emerald-500/20" : "border-slate-800"
+              }`}>
                 <div className="space-y-2.5">
+                  {data?.best_value_car_id === car.id && (
+                    <div className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      <Sparkles className="h-3 w-3" /> {t("portal.cars.bestValue")}
+                    </div>
+                  )}
                   <VehicleIllustration
                     category={car.canonical_category}
                     colour={car.colour}

@@ -20,6 +20,7 @@ from app.models.portal import (
     PortalEnquiry,
     PortalEnquiryEvent,
 )
+from app.modules.ai_agents.r23_ai_service import build_triage_map
 from app.modules.operations.availability import evaluate_vehicle_availability
 from app.modules.operations.helpers import apply_branch_scope, resolve_target_branch_id
 from app.modules.portal.schemas import (
@@ -169,6 +170,14 @@ async def list_desk_enquiries(
         "unread_count": sum(1 for i in items if i.is_unread_admin),
         "open_count": sum(1 for i in items if i.status in ("submitted", "under_review")),
     }
+
+
+@customer_desk_router.get("/enquiries/triage", summary="Rule-based urgency triage and decision suggestions for open enquiries")
+async def get_desk_triage(
+    ctx: TenantContext = Depends(require_permission("portal:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    return await build_triage_map(ctx, db)
 
 
 @customer_desk_router.get("/enquiries/export/csv", summary="Export scoped customer portal enquiries as CSV")

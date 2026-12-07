@@ -98,6 +98,9 @@ class PortalCarsResponse(BaseModel):
     end_date: date | None = None
     currency: str = "AED"
     vat_rate_pct: float = 5.0
+    best_value_car_id: UUID | None = None
+    best_value_reason_en: str | None = None
+    best_value_reason_ar: str | None = None
 
 
 class PortalEnquiryCreateRental(BaseModel):

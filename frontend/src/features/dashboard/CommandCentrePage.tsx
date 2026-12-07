@@ -30,8 +30,8 @@ import { downloadCsv } from "../../lib/validation";
 import type { DashboardSummary } from "../../types/api";
 
 export function CommandCentrePage() {
-  const { accessToken, companyId, branchId } = useAuth();
-  const { t, isRtl } = useLanguage();
+  const { accessToken, companyId, branchId, hasPermission } = useAuth();
+  const { t, lang, isRtl } = useLanguage();
   const navigate = useNavigate();
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -41,6 +41,21 @@ export function CommandCentrePage() {
         tenant: { accessToken, companyId, branchId },
       }),
     enabled: Boolean(accessToken && companyId),
+  });
+
+  const { data: dailyBriefing } = useQuery({
+    queryKey: ["ai-daily-briefing", companyId, branchId],
+    queryFn: () =>
+      apiRequest<{
+        headline_en: string;
+        headline_ar: string;
+        source_label: string;
+        highlights_en: string[];
+        highlights_ar: string[];
+      }>("/ai/daily-briefing", {
+        tenant: { accessToken, companyId, branchId },
+      }),
+    enabled: Boolean(accessToken && companyId && hasPermission("dashboard:read")),
   });
 
   const { lastUpdated, isRefreshing, triggerRefresh } = usePageAutoRefresh(() => refetch(), 45000);
@@ -206,6 +221,27 @@ export function CommandCentrePage() {
           );
         })}
       </div>
+
+      {/* Daily AI Briefing Card (Scoped & Rule-Based) */}
+      {dailyBriefing && Array.isArray(dailyBriefing.highlights_en) && (
+        <div className="rounded-xl border border-gold-500/30 bg-gradient-to-r from-navy-900 via-navy-900 to-gold-500/5 p-5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-semibold text-white">
+              {t("dash.briefing.title")} — {lang === "ar" ? dailyBriefing.headline_ar : dailyBriefing.headline_en}
+            </div>
+            <span className="rounded-full border border-gold-500/30 bg-gold-500/10 px-2.5 py-0.5 text-[10px] font-mono text-gold-300">
+              {dailyBriefing.source_label}
+            </span>
+          </div>
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-1.5 text-xs text-slate-300">
+            {((lang === "ar" ? dailyBriefing.highlights_ar : dailyBriefing.highlights_en) ?? []).map((bullet, idx) => (
+              <li key={idx} className="rounded-lg border border-slate-800 bg-navy-950/70 px-3 py-2">
+                {bullet}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Analytics Row */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">

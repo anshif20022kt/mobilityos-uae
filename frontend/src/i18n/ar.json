@@ -782,5 +782,15 @@
   "portal.dash.markAllRead": "تحديد الكل كمقروء",
   "portal.dash.noNotifs": "لا توجد إشعارات غير مقروءة حالياً.",
   "portal.dash.garageHealth": "مؤشر صحة المركبات",
-  "portal.dash.maintCalendar": "تقويم الصيانة وتجديد الملكية القادم"
+  "portal.dash.maintCalendar": "تقويم الصيانة وتجديد الملكية القادم",
+  "ai.copilot.title": "مساعد الأسطول الذكي (استعلام حي لقاعدة البيانات)",
+  "ai.copilot.subtitle": "اسأل عن الإيجارات المتأخرة وانتهاء الملكية والموافقات ونسب إشغال الفروع.",
+  "ai.copilot.placeholder": "اسأل مساعد الأسطول (مثال: كم عدد الإيجارات المتأخرة؟)",
+  "ai.copilot.askBtn": "اسأل المساعد",
+  "ai.pricing.title": "مقترحات التسعير الديناميكي (للعرض فقط — مبنية على القواعد)",
+  "ai.predMaint.draftBtn": "إنشاء مسودات أوامر صيانة للموافقة",
+  "desk.triage.title": "الفرز الآلي الذكي للطلب",
+  "desk.triage.apply": "تنفيذ الاقتراح",
+  "dash.briefing.title": "الملخص التشغيلي اليومي الذكي",
+  "portal.cars.bestValue": "أفضل قيمة لتواريخك"
 }
