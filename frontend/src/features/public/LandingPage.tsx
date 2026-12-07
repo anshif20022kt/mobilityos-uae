@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../../app/LanguageContext";
 import { LanguageToggleButton } from "../../components/ShellWidgets";
 import landingCarsData from "../../data/landingCars.json";
+import carPhotoCredits from "../../data/carPhotoCredits.json";
 import { useBackendWarmup } from "../../lib/backendWarmup";
 import { CarShowcaseRow, type ShowcaseCarItem } from "./CarShowcaseRow";
 
@@ -233,7 +234,7 @@ export function LandingPage() {
           aria-label={t("landing.photoCreditsTitle")}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
         >
-          <div className="max-w-lg w-full rounded-2xl border border-slate-700 bg-navy-900 p-5 shadow-2xl space-y-3">
+          <div className="max-w-2xl w-full rounded-2xl border border-slate-700 bg-navy-900 p-5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
               <h3 className="text-sm font-bold text-white">{t("landing.photoCreditsTitle")}</h3>
               <button
@@ -246,10 +247,41 @@ export function LandingPage() {
               </button>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Vehicle photography uses verified free-license photos (Wikimedia Commons CC-BY / CC-BY-SA / CC0) and studio-style synthetic renders cached locally under{" "}
-              <code className="font-mono text-gold-300">/cars/&lt;slug&gt;.webp</code> with original SVG silhouettes as instant fallback. Full author, source URL, and license details are maintained in{" "}
-              <code className="font-mono text-sky-300">frontend/public/cars/CREDITS.md</code>.
+              Verified free-license photos cached locally under{" "}
+              <code className="font-mono text-gold-300">/cars/&lt;slug&gt;.webp</code> (full table in{" "}
+              <code className="font-mono text-sky-300">frontend/public/cars/CREDITS.md</code>):
             </p>
+            <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-800 bg-navy-950/80">
+              <table className="w-full text-start text-[11px]">
+                <thead className="sticky top-0 bg-navy-900 border-b border-slate-800 text-slate-400">
+                  <tr>
+                    <th className="py-2 px-3 text-start">Model</th>
+                    <th className="py-2 px-3 text-start">Author</th>
+                    <th className="py-2 px-3 text-start">License</th>
+                    <th className="py-2 px-3 text-end">Source</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {carPhotoCredits.map((c) => (
+                    <tr key={c.slug}>
+                      <td className="py-1.5 px-3 font-mono text-gold-300"><bdi dir="ltr">{c.slug}</bdi></td>
+                      <td className="py-1.5 px-3 text-slate-300">{c.author}</td>
+                      <td className="py-1.5 px-3 text-emerald-300 font-mono">{c.license}</td>
+                      <td className="py-1.5 px-3 text-end">
+                        <a
+                          href={c.source_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-sky-400 hover:underline"
+                        >
+                          Wikimedia
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <div className="flex justify-end pt-1">
               <button
                 type="button"

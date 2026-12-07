@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 export type CanonicalCategory = "suv" | "sedan" | "pickup" | "van" | "hatchback" | "luxury" | "ev";
 
@@ -76,6 +76,12 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
     : [];
   const [candidateIdx, setCandidateIdx] = useState(0);
   const [photoLoaded, setPhotoLoaded] = useState(false);
+
+  useEffect(() => {
+    setCandidateIdx(0);
+    setPhotoLoaded(false);
+  }, [resolvedSlug]);
+
   const photoSrc = candidateIdx < candidates.length ? candidates[candidateIdx] : null;
 
   return (
