@@ -35,7 +35,8 @@ INTENT_KEYWORDS: dict[str, list[str]] = {
     ],
     "available_cars": [
         "available", "cars", "car", "rent", "fleet", "suv", "sedan", "ev", "electric",
-        "luxury", "van", "pickup", "vehicle", "متاح", "سيارة", "سيارات", "إيجار", "تأجير", "دفع رباعي", "كهربائية",
+        "luxury", "economy", "van", "vans", "pickup", "pickups", "vehicle", "show me",
+        "متاح", "سيارة", "سيارات", "إيجار", "تأجير", "دفع رباعي", "كهربائية", "فاخرة", "اقتصادية",
     ],
     "prices_quotes": [
         "price", "prices", "cost", "rate", "rates", "quote", "vat", "deposit", "weekly", "monthly",
@@ -185,11 +186,17 @@ async def generate_assistant_reply(
         tomorrow = today + timedelta(days=1)
 
         requested_cat = None
-        for cat in ("suv", "sedan", "ev", "luxury", "van", "pickup", "hatchback"):
+        for cat in ("luxury", "economy", "suv", "ev", "sedan", "van", "pickup", "hatchback"):
             if cat in low:
                 requested_cat = cat
                 break
-        if "دفع رباعي" in message:
+        if "فان" in message or "بيك" in message or "vans" in low or "pickups" in low:
+            requested_cat = "vans_pickups"
+        elif "فاخر" in message or "فخم" in message:
+            requested_cat = "luxury"
+        elif "اقتصاد" in message or "رخيص" in message:
+            requested_cat = "economy"
+        elif "دفع رباعي" in message:
             requested_cat = "suv"
         elif "كهربائ" in message:
             requested_cat = "ev"
@@ -237,8 +244,9 @@ async def generate_assistant_reply(
                 if lang == "ar"
                 else f"We have {len(avail_list)} vehicles ready now. Top picks: {top}. Open the Cars tab to calculate a 5% VAT quote and request booking."
             )
+        target_route = f"/portal/cars?category={requested_cat}" if requested_cat else "/portal/cars"
         chips = [
-            {"label": "عرض السيارات المتاحة" if lang == "ar" else "Browse Available Cars", "route": "/portal/cars"},
+            {"label": "عرض السيارات المتاحة" if lang == "ar" else "Browse Available Cars", "route": target_route},
             {"label": "تحدث مع موظف" if lang == "ar" else "Talk to a Human", "prompt": "تحدث مع موظف" if lang == "ar" else "Talk to a human"},
         ]
         return reply, lang, intent, chips

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, MessageCircle, Send, UserCheck, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useLanguage } from "../../app/LanguageContext";
 import type { PortalChatMessage } from "../../types/api";
 import { portalRequest } from "./portalApi";
@@ -9,6 +9,7 @@ import { portalRequest } from "./portalApi";
 export function PortalAssistantWidget() {
   const { t, lang, isRtl } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -30,10 +31,17 @@ export function PortalAssistantWidget() {
           language: "auto",
         }),
       }),
-    onSuccess: async () => {
+    onSuccess: async (updatedMsgs) => {
       setInput("");
       await qc.invalidateQueries({ queryKey: ["portal-chat-history"] });
       await qc.invalidateQueries({ queryKey: ["portal-enquiries"] });
+      const latest = Array.isArray(updatedMsgs) ? updatedMsgs[updatedMsgs.length - 1] : undefined;
+      const catAction = latest?.suggested_actions?.find((a) =>
+        Boolean(a.route && a.route.startsWith("/portal/cars?category=")),
+      );
+      if (catAction?.route && location.pathname.startsWith("/portal/cars")) {
+        navigate(catAction.route, { replace: true });
+      }
     },
   });
 

@@ -50,16 +50,44 @@ def normalize_category(raw_category: str, model: str = "", fuel_type: str | None
 
 
 def matches_category_filter(veh: FleetVehicle, canonical_cat: CanonicalCategory, filter_cat: str) -> bool:
-    """Match a canonical category filter while allowing Luxury SUVs under 'suv' as well."""
+    """Match a canonical or Release 2.4 grouped category filter consistently across UI & API."""
     target = filter_cat.strip().lower()
+    raw_low = (veh.category or "").lower()
+    mod_low = f"{veh.make or ''} {veh.model or ''}".lower()
+    fuel_low = (veh.fuel_type or "").lower()
+    daily = float(veh.daily_rate_aed or 0)
+
+    if target in ("all", ""):
+        return True
+    if target == "vans_pickups":
+        return canonical_cat in ("van", "pickup") or "van" in raw_low or "pickup" in raw_low or any(
+            k in mod_low for k in ("hiace", "carnival", "hilux", "f-150")
+        )
+    if target == "luxury":
+        return (
+            canonical_cat in ("luxury", "ev")
+            or "luxury" in raw_low
+            or "executive" in raw_low
+            or fuel_low == "electric"
+            or any(k in mod_low for k in ("lx 600", "patrol platinum", "e300", "530i", "model 3", "s450"))
+            or daily >= 440
+        )
+    if target == "economy":
+        is_van_or_pickup = canonical_cat in ("van", "pickup") or "van" in raw_low or "pickup" in raw_low
+        is_luxury = canonical_cat in ("luxury", "ev") or fuel_low == "electric" or daily > 380
+        is_suv = canonical_cat == "suv" or "suv" in raw_low or any(
+            k in mod_low for k in ("patrol", "land cruiser", "prado", "pajero", "outlander", "tucson", "sportage", "corolla cross")
+        )
+        return not is_van_or_pickup and not is_luxury and not is_suv and daily <= 260
     if canonical_cat == target:
         return True
-    raw_low = (veh.category or "").lower()
-    if target == "suv" and "suv" in raw_low:
-        return True
+    if target == "suv":
+        if "suv" in raw_low or canonical_cat == "suv":
+            return not any(k in mod_low for k in ("lx 600", "patrol platinum"))
+        return False
     if target == "sedan" and "sedan" in raw_low:
         return True
-    if target == "ev" and (veh.fuel_type or "").lower() == "electric":
+    if target == "ev" and fuel_low == "electric":
         return True
     return False
 
