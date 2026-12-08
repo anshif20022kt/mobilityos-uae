@@ -840,5 +840,9 @@
   "landing.inlineSignIn.submit": "Continue as customer",
   "landing.inlineSignIn.selectedBadge": "Selected vehicle",
   "landing.inlineSignIn.clearCar": "Clear selection",
-  "landing.inlineSignIn.filterReady": "Dates & class ready"
+  "landing.inlineSignIn.filterReady": "Dates & class ready",
+  "portal.home.showroomBadge": "Featured UAE Showroom",
+  "portal.home.showroomTitle": "Explore Executive, Family SUV & Economy Cars",
+  "portal.home.showroomSub": "Switch class, swipe models, and tap Rent this car for live UAE dates & 5% VAT pricing.",
+  "portal.dash.spendSummaryLine": "Mobility spend summary ({count} bookings): AED {amount}"
 }

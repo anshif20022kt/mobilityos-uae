@@ -261,6 +261,12 @@ describe("Release 2.3 Frontend Showcase, Calendar, Portal Dashboard & AI Briefin
     expect(screen.getByRole("button", { name: /Quick Rebook/i })).toBeInTheDocument();
     expect(screen.getByText(/Silver/i)).toBeInTheDocument();
     expect(screen.getByText(/UAE Summer AC Refresh/i)).toBeInTheDocument();
+    expect(screen.getByTestId("portal-home-hero-showcase")).toBeInTheDocument();
+    expect(screen.getByTestId("hero-tab-luxury")).toBeInTheDocument();
+    expect(screen.getByTestId("hero-tab-suv")).toBeInTheDocument();
+    expect(screen.getByTestId("hero-tab-economy")).toBeInTheDocument();
+    expect(screen.getByTestId("portal-spend-summary-line")).toBeInTheDocument();
+    expect(screen.queryByText(/6-Month UAE Mobility Spend/i)).not.toBeInTheDocument();
   });
 
   it("renders Daily Operations AI Briefing card on CommandCentrePage", async () => {

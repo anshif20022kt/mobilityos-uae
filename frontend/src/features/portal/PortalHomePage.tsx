@@ -17,24 +17,27 @@ import {
   X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useLanguage } from "../../app/LanguageContext";
 import { RefreshStatusBar, usePageAutoRefresh } from "../../components/DataTableUtils";
-import { RtlChartBox, getRtlTooltipStyle } from "../../components/RtlChartBox";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/ToastContext";
 import { VehicleIllustration } from "../../components/VehicleIllustration";
+import landingCarsData from "../../data/landingCars.json";
 import { ApiError } from "../../lib/api";
 import { useBackendWarmup } from "../../lib/backendWarmup";
 import { classifyVehicleCategory, getCategoryDisplayLabel } from "../../lib/vehicleCategories";
 import type { PortalActiveRentalItem, PortalDashboardResponse } from "../../types/api";
+import type { ShowcaseCarItem } from "../public/CarShowcaseRow";
+import { LandingHeroShowcase } from "../public/LandingHeroShowcase";
 import { PortalShell } from "./PortalShell";
 import { portalRequest } from "./portalApi";
+
+const HERO_SHOWCASE_CARS = landingCarsData as ShowcaseCarItem[];
 
 const STAGE_ORDER = ["received", "inspecting", "in_progress", "ready"] as const;
 
 export function PortalHomePage() {
-  const { t, lang, isRtl } = useLanguage();
+  const { t, lang } = useLanguage();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { showToast } = useToast();
@@ -96,6 +99,12 @@ export function PortalHomePage() {
   const recommendedCars = dashboard?.recommended_cars ?? [];
   const seasonalOffers = dashboard?.seasonal_offers ?? [];
   const activityFeed = dashboard?.activity_feed ?? [];
+  const totalRentalsCount = activeRentals.length + upcomingRentals.length + pastRentals.length;
+  const totalSpendAed =
+    loyalty?.lifetime_spend_aed && loyalty.lifetime_spend_aed > 0
+      ? loyalty.lifetime_spend_aed
+      : spendChart.reduce((acc, row) => acc + (row.total_aed || 0), 0);
+  const hasRentals = totalRentalsCount > 0;
 
   return (
     <PortalShell>
@@ -307,43 +316,45 @@ export function PortalHomePage() {
           })}
         </div>
 
-        {/* Spend Chart + Smart Recommended Cars */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-6 rounded-2xl border border-slate-800 bg-navy-900/90 p-5 space-y-3">
-            <h2 className="text-sm font-bold text-white">{t("portal.dash.spendChart")}</h2>
-            {isLoading ? (
-              <div className="h-56 animate-pulse rounded-xl bg-navy-950" />
-            ) : (
-              <RtlChartBox className="h-[230px]">
-                <ResponsiveContainer width="100%" height={230}>
-                  <BarChart data={spendChart}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} orientation={isRtl ? "right" : "left"} />
-                    <Tooltip contentStyle={getRtlTooltipStyle(isRtl)} />
-                    <Bar dataKey="rental_aed" name={t("portal.dash.rentalsSpend")} stackId="spend" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="service_aed" name={t("portal.dash.serviceSpend")} stackId="spend" fill="#38bdf8" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </RtlChartBox>
-            )}
-          </div>
+        {/* Shared Hero Showcase (replacing Spend Chart) + Compact Conditional Spend Summary */}
+        <div data-testid="portal-home-hero-showcase" className="space-y-3">
+          <LandingHeroShowcase
+            variant="portal"
+            showSearchStrip={false}
+            cars={HERO_SHOWCASE_CARS}
+            onRentCar={(carId) => navigate(`/portal/cars?car=${encodeURIComponent(carId)}`)}
+          />
+          {hasRentals && (
+            <p
+              data-testid="portal-spend-summary-line"
+              className="rounded-xl border border-slate-800/80 bg-navy-900/70 px-4 py-2 text-xs text-slate-300"
+            >
+              <bdi dir="ltr">
+                {t("portal.dash.spendSummaryLine", {
+                  count: totalRentalsCount,
+                  amount: totalSpendAed.toLocaleString("en-AE"),
+                })}
+              </bdi>
+            </p>
+          )}
+        </div>
 
-          <div className="lg:col-span-6 rounded-2xl border border-slate-800 bg-navy-900/90 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-gold-400" />
-                {t("portal.dash.recommended")}
-              </h2>
-              <button
-                type="button"
-                onClick={() => navigate("/portal/cars")}
-                className="text-xs text-gold-400 hover:underline"
-              >
-                {t("portal.nav.cars")}
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Smart Recommended Cars */}
+        <div className="rounded-2xl border border-slate-800 bg-navy-900/90 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-gold-400" />
+              {t("portal.dash.recommended")}
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate("/portal/cars")}
+              className="text-xs text-gold-400 hover:underline"
+            >
+              {t("portal.nav.cars")}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {recommendedCars.map((car) => (
                 <button
                   key={car.vehicle_id}
@@ -373,7 +384,6 @@ export function PortalHomePage() {
                   </div>
                 </button>
               ))}
-            </div>
           </div>
         </div>
 

@@ -52,8 +52,10 @@ function detectHeroEnvironment(): { reducedMotion: boolean; saveData: boolean; w
 interface LandingHeroShowcaseProps {
   cars: ShowcaseCarItem[];
   onRentCar: (carId: string) => void;
-  onSearchBooking: (params: { category: PrimaryVehicleCategory; start: string; end: string }) => void;
+  onSearchBooking?: (params: { category: PrimaryVehicleCategory; start: string; end: string }) => void;
   forcedHeroMode?: HeroVisualMode;
+  variant?: "landing" | "portal";
+  showSearchStrip?: boolean;
 }
 
 export function LandingHeroShowcase({
@@ -61,6 +63,8 @@ export function LandingHeroShowcase({
   onRentCar,
   onSearchBooking,
   forcedHeroMode,
+  variant = "landing",
+  showSearchStrip = true,
 }: LandingHeroShowcaseProps) {
   const { t, isRtl } = useLanguage();
   const [activeTab, setActiveTab] = useState<"luxury" | "suv" | "economy">("luxury");
@@ -161,31 +165,39 @@ export function LandingHeroShowcase({
       return;
     }
     setDateError(null);
-    onSearchBooking({
+    onSearchBooking?.({
       category: searchCat,
       start: startDate,
       end: endDate,
     });
   };
 
+  const isPortalVariant = variant === "portal";
+
   return (
     <section
-      aria-label={t("landing.heroTitle")}
+      aria-label={isPortalVariant ? t("portal.home.showroomTitle") : t("landing.heroTitle")}
       className="space-y-4"
       data-testid="landing-hero-showcase"
     >
-      {/* Hero Eyebrow + H1 + Class Selector Tabs */}
+      {/* Hero Eyebrow + Heading + Class Selector Tabs */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-2 max-w-2xl">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-500/35 bg-gold-500/10 px-3 py-1 text-[11px] font-medium text-gold-400">
             <Sparkles className="h-3.5 w-3.5" />
-            {t("landing.heroBadge")}
+            {isPortalVariant ? t("portal.home.showroomBadge") : t("landing.heroBadge")}
           </span>
-          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
-            {t("landing.heroTitle")}
-          </h1>
+          {isPortalVariant ? (
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-tight">
+              {t("portal.home.showroomTitle")}
+            </h2>
+          ) : (
+            <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
+              {t("landing.heroTitle")}
+            </h1>
+          )}
           <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-            {t("landing.heroSubtitle")}
+            {isPortalVariant ? t("portal.home.showroomSub") : t("landing.heroSubtitle")}
           </p>
         </div>
 
@@ -396,94 +408,96 @@ export function LandingHeroShowcase({
       </div>
 
       {/* Quick Search Strip Under Hero */}
-      <form
-        onSubmit={handleSearchSubmit}
-        data-testid="landing-search-strip"
-        className="rounded-2xl border border-slate-800/90 bg-navy-900/95 p-4 shadow-xl"
-      >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-          <div className="lg:col-span-4">
-            <span className="block text-[11px] font-medium text-slate-400 mb-1.5">
-              {t("hero.search.category")}
-            </span>
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-navy-950 p-1">
-              {HERO_TABS.map((cat) => {
-                const active = searchCat === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSearchCat(cat)}
-                    className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
-                      active ? "bg-gold-500 text-navy-950" : "text-slate-300 hover:text-white"
-                    }`}
-                  >
-                    {t(`hero.stage.${cat}`)}
-                  </button>
-                );
-              })}
+      {showSearchStrip && (
+        <form
+          onSubmit={handleSearchSubmit}
+          data-testid="landing-search-strip"
+          className="rounded-2xl border border-slate-800/90 bg-navy-900/95 p-4 shadow-xl"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div className="lg:col-span-4">
+              <span className="block text-[11px] font-medium text-slate-400 mb-1.5">
+                {t("hero.search.category")}
+              </span>
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-navy-950 p-1">
+                {HERO_TABS.map((cat) => {
+                  const active = searchCat === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSearchCat(cat)}
+                      className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                        active ? "bg-gold-500 text-navy-950" : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      {t(`hero.stage.${cat}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="lg:col-span-3">
+              <label htmlFor="hero-search-start" className="block text-[11px] font-medium text-slate-400 mb-1.5">
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3 w-3 text-gold-400" />
+                  {t("hero.search.pickup")}
+                </span>
+              </label>
+              <input
+                id="hero-search-start"
+                type="date"
+                dir="ltr"
+                required
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setDateError(null);
+                }}
+                className="w-full rounded-xl border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="lg:col-span-3">
+              <label htmlFor="hero-search-end" className="block text-[11px] font-medium text-slate-400 mb-1.5">
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3 w-3 text-gold-400" />
+                  {t("hero.search.dropoff")}
+                </span>
+              </label>
+              <input
+                id="hero-search-end"
+                type="date"
+                dir="ltr"
+                required
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setDateError(null);
+                }}
+                className="w-full rounded-xl border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="lg:col-span-2">
+              <button
+                type="submit"
+                data-testid="landing-search-submit"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gold-500 hover:bg-gold-400 px-4 py-2.5 text-xs font-bold text-navy-950 shadow-lg shadow-gold-500/15"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span>{t("hero.search.submit")}</span>
+              </button>
             </div>
           </div>
-
-          <div className="lg:col-span-3">
-            <label htmlFor="hero-search-start" className="block text-[11px] font-medium text-slate-400 mb-1.5">
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3 w-3 text-gold-400" />
-                {t("hero.search.pickup")}
-              </span>
-            </label>
-            <input
-              id="hero-search-start"
-              type="date"
-              dir="ltr"
-              required
-              value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                setDateError(null);
-              }}
-              className="w-full rounded-xl border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-white"
-            />
-          </div>
-
-          <div className="lg:col-span-3">
-            <label htmlFor="hero-search-end" className="block text-[11px] font-medium text-slate-400 mb-1.5">
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3 w-3 text-gold-400" />
-                {t("hero.search.dropoff")}
-              </span>
-            </label>
-            <input
-              id="hero-search-end"
-              type="date"
-              dir="ltr"
-              required
-              value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                setDateError(null);
-              }}
-              className="w-full rounded-xl border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-white"
-            />
-          </div>
-
-          <div className="lg:col-span-2">
-            <button
-              type="submit"
-              data-testid="landing-search-submit"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gold-500 hover:bg-gold-400 px-4 py-2.5 text-xs font-bold text-navy-950 shadow-lg shadow-gold-500/15"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span>{t("hero.search.submit")}</span>
-            </button>
-          </div>
-        </div>
-        {dateError && (
-          <p role="alert" className="mt-2 text-xs text-rose-400 font-medium">
-            {dateError}
-          </p>
-        )}
-      </form>
+          {dateError && (
+            <p role="alert" className="mt-2 text-xs text-rose-400 font-medium">
+              {dateError}
+            </p>
+          )}
+        </form>
+      )}
     </section>
   );
 }

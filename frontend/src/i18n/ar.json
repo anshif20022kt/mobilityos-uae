@@ -840,5 +840,9 @@
   "landing.inlineSignIn.submit": "المتابعة كعميل",
   "landing.inlineSignIn.selectedBadge": "السيارة المختارة",
   "landing.inlineSignIn.clearCar": "إلغاء الاختيار",
-  "landing.inlineSignIn.filterReady": "الفئة والتواريخ جاهزة"
+  "landing.inlineSignIn.filterReady": "الفئة والتواريخ جاهزة",
+  "portal.home.showroomBadge": "صالة العرض الإماراتية",
+  "portal.home.showroomTitle": "استكشف السيارات الفاخرة والدفع الرباعي والاقتصادية",
+  "portal.home.showroomSub": "بدّل الفئة واستعرض السيارات واضغط استأجر هذه السيارة لمعرفة الأسعار وضريبة 5% فوراً.",
+  "portal.dash.spendSummaryLine": "ملخص الإنفاق ({count} حجوزات): {amount} درهم"
 }

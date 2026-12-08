@@ -100,4 +100,30 @@ test.describe("Release 2.5 Visual & Platform E2E", () => {
     await page.waitForURL(/#\/portal\/cars\?car=lx-600/);
     await expect(page.getByRole("heading", { name: /2025 Lexus LX 600/i })).toBeVisible();
   });
+
+  test("Part 3: Customer Home renders shared Hero showcase instead of spend chart and Rent this car opens drawer", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    // Fresh guest session with 0 rentals
+    await page.getByPlaceholder("guest@example.ae").fill("fresh.guest@example.ae");
+    await page.getByTestId("inline-customer-submit").click();
+    await page.waitForURL(/#\/portal/);
+
+    await expect(page.getByTestId("portal-home-hero-showcase")).toBeVisible();
+    await expect(page.getByText(/6-Month UAE Mobility Spend/i)).toHaveCount(0);
+    await expect(page.getByTestId("portal-spend-summary-line")).toHaveCount(0);
+
+    // Switch tab -> SUV and swipe Next, then click Rent this car
+    await page.getByTestId("hero-tab-suv").click();
+    await expect(page.getByTestId("hero-car-title")).toContainText(/Land Cruiser 300 VXR/i);
+    await page.getByTestId("hero-next-btn").click();
+    await expect(page.getByTestId("hero-car-title")).not.toContainText(/Land Cruiser 300 VXR/i);
+
+    await page.getByTestId("hero-rent-cta").click();
+    await page.waitForURL(/#\/portal\/cars\?car=/);
+    await expect(page.getByText(/90-Day Availability Calendar/i).or(page.getByRole("button", { name: /Send enquiry/i })).first()).toBeVisible();
+  });
 });
