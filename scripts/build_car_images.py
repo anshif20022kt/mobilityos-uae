@@ -22,6 +22,11 @@ from requests.adapters import HTTPAdapter
 from scipy import ndimage
 from urllib3.util.retry import Retry
 
+try:
+    import cv2
+except ImportError:  # pragma: no cover
+    cv2 = None
+
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "scripts" / "car_sources.json"
 CACHE_DIR = ROOT / "scripts" / ".cache_raw"
@@ -138,7 +143,7 @@ def apply_plate_mask(
     plate_poly: list[list[float]] | None,
     hero_plate_poly: list[list[float]] | None = None,
 ) -> Image.Image:
-    """Neutralize foreign license plates using normalized cutout or hero coordinates."""
+    """Seamlessly remove foreign license plate text using Telea inpainting or perimeter fill."""
     poly = plate_poly
     if not poly and hero_plate_poly:
         # Convert hero canvas [0..1] coords (with 8% left/right, 6% top, 14% bottom shadow pad) -> cutout coords
@@ -152,12 +157,28 @@ def apply_plate_mask(
     pts = [(int(px * out.width), int(py * out.height)) for px, py in poly]
     mask = Image.new("L", out.size, 0)
     ImageDraw.Draw(mask).polygon(pts, fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(radius=1.5))
 
-    dark_plate = Image.new("RGBA", out.size, (16, 20, 28, 255))
-    draw = ImageDraw.Draw(dark_plate)
-    draw.polygon(pts, fill=(20, 24, 34, 255), outline=(58, 66, 82, 220))
-    return Image.composite(dark_plate, out, mask)
+    if cv2 is not None:
+        arr_rgb = np.array(out.convert("RGB"))
+        arr_bgr = arr_rgb[:, :, ::-1].copy()
+        mask_arr = np.array(mask)
+        dilated = cv2.dilate(mask_arr, np.ones((5, 5), np.uint8), iterations=2)
+        inpainted_bgr = cv2.inpaint(arr_bgr, dilated, inpaintRadius=8, flags=cv2.INPAINT_TELEA)
+        # Soft feather composite back into original RGBA preserving alpha
+        feathered = Image.fromarray(dilated, mode="L").filter(ImageFilter.GaussianBlur(radius=1.2))
+        inpainted_rgba = Image.fromarray(inpainted_bgr[:, :, ::-1], mode="RGB").convert("RGBA")
+        inpainted_rgba.putalpha(out.getchannel("A"))
+        return Image.composite(inpainted_rgba, out, feathered)
+
+    # Fallback perimeter-average soft fill if OpenCV is unavailable
+    feathered = mask.filter(ImageFilter.GaussianBlur(radius=2.0))
+    arr_rgba = np.array(out)
+    m_bool = np.array(mask) > 128
+    ring = ndimage.binary_dilation(m_bool, iterations=6) & ~m_bool & (arr_rgba[:, :, 3] > 20)
+    avg_rgb = tuple(int(v) for v in np.median(arr_rgba[ring][:, :3], axis=0)) if np.any(ring) else (28, 34, 46)
+    fill = Image.new("RGBA", out.size, (*avg_rgb, 255))
+    fill.putalpha(out.getchannel("A"))
+    return Image.composite(fill, out, feathered)
 
 
 def build_ground_shadow_canvas(car_w: int, car_h: int) -> tuple[Image.Image, int, int]:

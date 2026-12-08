@@ -48,6 +48,8 @@ services:
     restart: unless-stopped
     environment:
       VITE_API_BASE_URL: http://localhost:8000/api/v1
+    volumes:
+      - ./frontend/public:/app/public:ro
     ports:
       - "5173:5173"
     depends_on:

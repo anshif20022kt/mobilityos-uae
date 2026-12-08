@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 export type CanonicalCategory = "suv" | "sedan" | "pickup" | "van" | "hatchback" | "luxury" | "ev";
 
@@ -76,11 +76,19 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
     : [];
   const [candidateIdx, setCandidateIdx] = useState(0);
   const [photoLoaded, setPhotoLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setCandidateIdx(0);
     setPhotoLoaded(false);
   }, [resolvedSlug]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setPhotoLoaded(true);
+    }
+  }, [candidateIdx, resolvedSlug]);
 
   const photoSrc = candidateIdx < candidates.length ? candidates[candidateIdx] : null;
 
@@ -102,6 +110,7 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
       <div className="relative h-28 w-full overflow-hidden rounded-lg bg-[#080d1a]">
         {photoSrc && (
           <img
+            ref={imgRef}
             src={photoSrc}
             width={800}
             height={480}
@@ -118,12 +127,20 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
             }`}
           />
         )}
+        {photoSrc && !photoLoaded && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 rounded-lg bg-gradient-to-br from-navy-900 via-slate-900 to-navy-950 animate-pulse"
+          />
+        )}
 
       <svg
         viewBox="0 0 260 105"
         role="img"
         aria-label={`${category ?? "vehicle"} illustration`}
-        className={`w-full h-28 drop-shadow-[0_8px_10px_rgba(0,0,0,0.5)] ${photoLoaded ? "opacity-0" : "opacity-100"}`}
+        className={`w-full h-28 drop-shadow-[0_8px_10px_rgba(0,0,0,0.5)] transition-opacity duration-200 ${
+          photoLoaded ? "opacity-0 pointer-events-none" : photoSrc ? "opacity-10 pointer-events-none" : "opacity-100"
+        }`}
       >
         <defs>
           <linearGradient id={`body-${cat}-${paint.body.replace("#", "")}`} x1="0" y1="0" x2="1" y2="1">
