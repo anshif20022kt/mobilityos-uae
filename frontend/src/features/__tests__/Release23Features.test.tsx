@@ -96,7 +96,7 @@ describe("Release 2.3 Frontend Showcase, Calendar, Portal Dashboard & AI Briefin
 
     renderWithProviders(<LandingPage />, ["/"]);
     expect(screen.getAllByRole("button", { name: /Admin/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole("button", { name: /Customers/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("landing-inline-customer-signin")).toBeInTheDocument();
     expect(screen.getByText(/Compact Cars & Sedans/i)).toBeInTheDocument();
     expect(screen.getByText(/SUVs & Crossovers/i)).toBeInTheDocument();
     expect(screen.getByText(/Vans, Pickups & Luxury/i)).toBeInTheDocument();

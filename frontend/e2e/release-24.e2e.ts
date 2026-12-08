@@ -45,13 +45,13 @@ test.describe("Release 2.4 Landing Hero, Studio Imagery & Portal Search E2E", ()
     await page.getByTestId("hero-tab-economy").click();
     await expect(page.getByTestId("hero-car-title")).toContainText(/Sonata Hybrid Limited/i);
 
-    // 3. Submit Booking Search Strip -> /customer/login -> /portal/cars with SUV prefill
+    // 3. Submit Booking Search Strip -> inline Customer sign-in -> /portal/cars with SUV prefill
     await page.getByTestId("hero-tab-suv").click();
     await page.getByTestId("landing-search-submit").click();
-    await page.waitForURL(/#\/customer\/login\?category=suv/);
+    await expect(page.getByTestId("inline-signin-selection-preview")).toBeVisible();
 
     await page.getByPlaceholder("guest@example.ae").fill("layla.demo@example.ae");
-    await page.getByRole("button", { name: /Continue to Customer Portal/i }).click();
+    await page.getByTestId("inline-customer-submit").click();
     await page.waitForURL(/#\/portal\/cars\?category=suv/);
 
     // 4. Verify Portal Rent a Car category tab & sticky typeahead search

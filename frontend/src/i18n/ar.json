@@ -833,5 +833,12 @@
   "portal.cars.factVat": "تفصيل واضح لضريبة القيمة المضافة 5% في العرض",
   "portal.cars.offerRibbon": "عرض موسمي",
   "portal.cars.sortBestValue": "الأفضل قيمة",
-  "portal.cars.categoryClassesTitle": "فئة الأسطول"
+  "portal.cars.categoryClassesTitle": "فئة الأسطول",
+  "landing.inlineSignIn.badge": "دخول العملاء",
+  "landing.inlineSignIn.title": "سجّل الدخول كعميل تجريبي",
+  "landing.inlineSignIn.subtitle": "اختر أي سيارة في الأعلى أو الأسفل، أو حدد التواريخ — ثم تابع مباشرة إلى بوابة عملاء الإمارات.",
+  "landing.inlineSignIn.submit": "المتابعة كعميل",
+  "landing.inlineSignIn.selectedBadge": "السيارة المختارة",
+  "landing.inlineSignIn.clearCar": "إلغاء الاختيار",
+  "landing.inlineSignIn.filterReady": "الفئة والتواريخ جاهزة"
 }

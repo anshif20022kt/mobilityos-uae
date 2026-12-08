@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ArrowRight, Car, Camera, Lock, ShieldCheck, Users, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Camera, Lock, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../../app/LanguageContext";
 import { LanguageToggleButton } from "../../components/ShellWidgets";
@@ -8,6 +8,7 @@ import carPhotoCredits from "../../data/carPhotoCredits.json";
 import { useBackendWarmup } from "../../lib/backendWarmup";
 import { classifyVehicleCategory, type PrimaryVehicleCategory } from "../../lib/vehicleCategories";
 import { CarShowcaseRow, type ShowcaseCarItem } from "./CarShowcaseRow";
+import { InlineCustomerSignInCard, type InlineSearchFilter } from "./InlineCustomerSignInCard";
 import { LandingHeroShowcase } from "./LandingHeroShowcase";
 
 const ALL_CARS = landingCarsData as ShowcaseCarItem[];
@@ -25,12 +26,25 @@ const ROW_VAN_PICKUP_LUXURY = ALL_CARS.filter((c) => {
 export function LandingPage() {
   const { t, isRtl } = useLanguage();
   const navigate = useNavigate();
-  const { serverStatus, publicConfig } = useBackendWarmup();
-  const customerPortalEnabled = Boolean(publicConfig?.features?.customer_portal);
+  const { serverStatus } = useBackendWarmup();
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [selectedCar, setSelectedCar] = useState<ShowcaseCarItem | null>(null);
+  const [searchFilter, setSearchFilter] = useState<InlineSearchFilter | null>(null);
+  const inlineSignInRef = useRef<HTMLElement | null>(null);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+
+  const focusInlineSignIn = () => {
+    inlineSignInRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => {
+      emailInputRef.current?.focus?.({ preventScroll: true });
+    }, 180);
+  };
 
   const openCarInPortal = (carId: string) => {
-    navigate(`/customer/login?car=${encodeURIComponent(carId)}`);
+    const match = ALL_CARS.find((c) => c.id === carId || c.slug === carId) ?? null;
+    setSelectedCar(match);
+    setSearchFilter(null);
+    focusInlineSignIn();
   };
 
   const openSearchInPortal = ({
@@ -42,8 +56,9 @@ export function LandingPage() {
     start: string;
     end: string;
   }) => {
-    const qs = new URLSearchParams({ category, start, end });
-    navigate(`/customer/login?${qs.toString()}`);
+    setSelectedCar(null);
+    setSearchFilter({ category, start, end });
+    focusInlineSignIn();
   };
 
   return (
@@ -88,30 +103,11 @@ export function LandingPage() {
             <button
               type="button"
               onClick={() => navigate("/admin/login")}
+              data-testid="landing-admin-btn"
               className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 px-3 py-1.5 text-xs font-semibold text-navy-950 focus:outline-none focus:ring-2 focus:ring-gold-400"
             >
               <Lock className="h-3.5 w-3.5" />
               <span>{t("landing.adminShort")}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!customerPortalEnabled}
-              onClick={() => {
-                if (customerPortalEnabled) navigate("/customer/login");
-              }}
-              title={!customerPortalEnabled ? t("landing.customersLaunchingSoon") : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 sm:px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                customerPortalEnabled
-                  ? "border-sky-500/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25"
-                  : "border-slate-800 bg-navy-900/60 text-slate-400 cursor-not-allowed"
-              }`}
-            >
-              <Users className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-              <span className="sm:hidden">{t("landing.customersShort")}</span>
-              <span className="hidden sm:inline">
-                {customerPortalEnabled ? t("landing.customersShort") : t("landing.customersLaunchingSoon")}
-              </span>
             </button>
           </div>
         </div>
@@ -145,58 +141,15 @@ export function LandingPage() {
           onSearchBooking={openSearchInPortal}
         />
 
-        {/* Dual Role Quick Entry Strip */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <button
-            type="button"
-            onClick={() => navigate("/admin/login")}
-            className="text-start rounded-2xl border border-gold-500/40 bg-gradient-to-br from-navy-900 via-navy-900 to-navy-850 p-4 hover:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-500 transition-all group flex items-center justify-between gap-4"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-500/15 border border-gold-500/30 text-gold-400">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-white">{t("landing.adminTitle")}</div>
-                <p className="mt-0.5 text-[11px] text-slate-400 truncate">{t("landing.adminCta")}</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-gold-400 group-hover:translate-x-1 rtl:rotate-180 transition-transform shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            disabled={!customerPortalEnabled}
-            onClick={() => {
-              if (customerPortalEnabled) navigate("/customer/login");
-            }}
-            className={`text-start rounded-2xl border p-4 transition-all flex items-center justify-between gap-4 ${
-              customerPortalEnabled
-                ? "border-sky-500/40 bg-navy-900/90 hover:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
-                : "border-slate-800 bg-navy-900/60 cursor-not-allowed opacity-90"
-            }`}
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400">
-                <Users className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-white">{t("landing.customersTitle")}</div>
-                <p className="mt-0.5 text-[11px] text-slate-300 inline-flex items-center gap-1 truncate">
-                  <Car className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-                  <span>{customerPortalEnabled ? t("landing.customersCta") : t("landing.customersLaunchingSoon")}</span>
-                </p>
-              </div>
-            </div>
-            {customerPortalEnabled ? (
-              <ArrowRight className="h-4 w-4 text-sky-400 rtl:rotate-180 shrink-0" />
-            ) : (
-              <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 shrink-0">
-                {t("landing.customersLaunchingSoon")}
-              </span>
-            )}
-          </button>
-        </section>
+        {/* Inline Customer Sign-In Card */}
+        <InlineCustomerSignInCard
+          selectedCar={selectedCar}
+          searchFilter={searchFilter}
+          onClearCar={() => setSelectedCar(null)}
+          onClearSearchFilter={() => setSearchFilter(null)}
+          cardRef={inlineSignInRef}
+          emailInputRef={emailInputRef}
+        />
 
         {/* Three Interactive Vehicle Rows Grouped by Size */}
         <div className="space-y-6">

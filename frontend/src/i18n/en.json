@@ -833,5 +833,12 @@
   "portal.cars.factVat": "5% UAE VAT itemised transparently in quote",
   "portal.cars.offerRibbon": "Seasonal Offer",
   "portal.cars.sortBestValue": "Best Value",
-  "portal.cars.categoryClassesTitle": "Fleet Class"
+  "portal.cars.categoryClassesTitle": "Fleet Class",
+  "landing.inlineSignIn.badge": "Customer Entry",
+  "landing.inlineSignIn.title": "Sign in as a demo customer",
+  "landing.inlineSignIn.subtitle": "Select any vehicle above or below, or search dates — then continue straight to the UAE Customer Portal.",
+  "landing.inlineSignIn.submit": "Continue as customer",
+  "landing.inlineSignIn.selectedBadge": "Selected vehicle",
+  "landing.inlineSignIn.clearCar": "Clear selection",
+  "landing.inlineSignIn.filterReady": "Dates & class ready"
 }

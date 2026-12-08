@@ -97,22 +97,24 @@ describe("Release 2.1 Public Landing, Customer Portal, Demo Auth & Warmup", () =
       ["/"],
     );
 
-    // Renders 3 car rows grouped by size & scroll controls cleanly without waiting for backend
+    // Renders 3 car rows, inline customer sign-in card, and NO top-bar Customers button or dual cards
     expect(screen.getByText(/Demo environment with synthetic data\. Please do not enter personal data\./i)).toBeInTheDocument();
     expect(screen.getAllByText(/Server waking up/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByTestId("landing-row-compact-sedan")).toBeInTheDocument();
     expect(screen.getByTestId("landing-row-suv-crossover")).toBeInTheDocument();
     expect(screen.getByTestId("landing-row-van-pickup-luxury")).toBeInTheDocument();
-    expect(screen.getAllByText(/Customer portal launching soon/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("landing-inline-customer-signin")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Customers$/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Browse Rental Booking/i)).not.toBeInTheDocument();
 
     // Backend wakes up -> chip transitions to Ready
     resolveHealth(new Response(JSON.stringify({ status: "ok", version: "2.1.0" }), { status: 200 }));
     await waitFor(() => expect(screen.getAllByText("Ready").length).toBeGreaterThanOrEqual(1));
 
-    // Clicking a car card navigates to #/customer/login?car=<id>
+    // Clicking a car selects it into the inline Customer sign-in card preview without navigating away
     fireEvent.click(screen.getAllByText(/Patrol Platinum V8/i)[0].closest("button")!);
-    await waitFor(() => expect(screen.getByText(/Customer Self-Service Booking Preview/i)).toBeInTheDocument());
-    expect(screen.getByText(/3-Day UAE Sample Quote/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("inline-signin-selection-preview")).toBeInTheDocument());
+    expect(screen.getByTestId("inline-signin-selection-preview")).toHaveTextContent(/Patrol Platinum V8/i);
   });
 
   it("navigates Admin button to /admin/login with Demo accounts one-click sign in and zero passwords in DOM", async () => {
@@ -147,7 +149,7 @@ describe("Release 2.1 Public Landing, Customer Portal, Demo Auth & Warmup", () =
       ["/"],
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Enter Admin Console/i }));
+    fireEvent.click(screen.getByTestId("landing-admin-btn"));
     await waitFor(() => expect(screen.getByText("Demo accounts")).toBeInTheDocument());
 
     // Demo table shows all 5 columns/rows and clicking fills & logs in via normal login(email, password)

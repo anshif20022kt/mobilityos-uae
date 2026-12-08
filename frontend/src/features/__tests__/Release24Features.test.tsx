@@ -328,18 +328,18 @@ describe("Release 2.4 Studio Hero, Shared Categories & Portal Search", () => {
       ["/"],
     );
 
-    // Switch landing search bar to SUV and submit -> CustomerLoginPage -> PortalCarsPage
+    // Switch landing search bar to SUV and submit -> inline Customer sign-in -> PortalCarsPage
     const strip = screen.getByTestId("landing-search-strip");
     fireEvent.click(strip.querySelectorAll("button")[1]); // SUV option in search strip
     fireEvent.change(screen.getByLabelText(/Start Date/i), { target: { value: "2027-01-10" } });
     fireEvent.change(screen.getByLabelText(/Return Date/i), { target: { value: "2027-01-15" } });
     fireEvent.click(screen.getByTestId("landing-search-submit"));
 
-    await waitFor(() => expect(screen.getByPlaceholderText(/guest@example\.ae/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("inline-signin-selection-preview")).toBeInTheDocument());
     fireEvent.change(screen.getByPlaceholderText(/guest@example\.ae/i), {
       target: { value: "layla.demo@example.ae" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Continue to Customer Portal/i }));
+    fireEvent.click(screen.getByTestId("inline-customer-submit"));
 
     await waitFor(() => expect(screen.getByTestId("portal-cat-tab-suv")).toHaveAttribute("aria-selected", "true"));
     expect((screen.getByLabelText(/Pickup Date/i) as HTMLInputElement).value).toBe("2027-01-10");

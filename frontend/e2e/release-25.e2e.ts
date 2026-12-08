@@ -74,4 +74,30 @@ test.describe("Release 2.5 Visual & Platform E2E", () => {
     expect(carAssetFailures).toEqual([]);
     expect(fallbackViolations).toEqual([]);
   });
+
+  test("Part 2: Simplified landing header, inline customer sign-in & click-any-car selection", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    // No top-bar Customers button and no two giant Admin/Customers cards
+    const header = page.locator("header");
+    await expect(header.getByRole("button", { name: /Admin/i })).toBeVisible();
+    await expect(header.getByRole("button", { name: /Customers/i })).toHaveCount(0);
+    await expect(page.getByText(/Browse Rental Booking/i)).toHaveCount(0);
+
+    // Inline customer sign-in card present below search strip
+    const inlineCard = page.getByTestId("landing-inline-customer-signin");
+    await expect(inlineCard).toBeVisible();
+
+    // Clicking Hero "Rent this car" selects the current hero car into the inline card
+    await page.getByTestId("hero-rent-cta").click();
+    await expect(page.getByTestId("inline-signin-selection-preview")).toContainText(/2025 Lexus LX 600/i);
+
+    await page.getByPlaceholder("guest@example.ae").fill("layla.demo@example.ae");
+    await page.getByTestId("inline-customer-submit").click();
+    await page.waitForURL(/#\/portal\/cars\?car=lx-600/);
+    await expect(page.getByRole("heading", { name: /2025 Lexus LX 600/i })).toBeVisible();
+  });
 });
