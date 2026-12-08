@@ -304,7 +304,7 @@ export function LandingPage() {
                             Wikimedia
                           </a>
                         ) : (
-                          <span className="text-slate-500">Studio AI</span>
+                          <span className="text-slate-300">Studio AI</span>
                         )}
                       </td>
                     </tr>

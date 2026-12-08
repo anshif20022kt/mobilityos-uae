@@ -367,7 +367,7 @@ export function LandingHeroShowcase({
 
         {/* Dot Indicators */}
         {tabCars.length > 1 && (
-          <div className="mt-4 flex items-center justify-center gap-2" role="tablist" aria-label={t("hero.browseFleetTitle")}>
+          <div className="mt-3 flex items-center justify-center gap-1" role="tablist" aria-label={t("hero.browseFleetTitle")}>
             {tabCars.map((c, idx) => {
               const selected = idx === safeIdx;
               return (
@@ -381,10 +381,14 @@ export function LandingHeroShowcase({
                     setDirection(idx >= safeIdx ? 1 : -1);
                     setSlideIdx(idx);
                   }}
-                  className={`h-2 rounded-full transition-all ${
-                    selected ? "w-7 bg-gold-400" : "w-2 bg-slate-700 hover:bg-slate-500"
-                  }`}
-                />
+                  className="inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full p-1"
+                >
+                  <span
+                    className={`h-2 rounded-full transition-all ${
+                      selected ? "w-7 bg-gold-400" : "w-2 bg-slate-700 hover:bg-slate-500"
+                    }`}
+                  />
+                </button>
               );
             })}
           </div>

@@ -85,7 +85,7 @@ export function LanguageToggleButton() {
     <button
       type="button"
       onClick={toggleLanguage}
-      aria-label={lang === "en" ? "Switch interface to Arabic (RTL)" : "Switch interface to English (LTR)"}
+      aria-label={lang === "en" ? "EN / العربية — Switch interface to Arabic (RTL)" : "EN / العربية — Switch interface to English (LTR)"}
       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-navy-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-700 hover:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
     >
       <Languages className="h-3.5 w-3.5 text-gold-400 shrink-0" />

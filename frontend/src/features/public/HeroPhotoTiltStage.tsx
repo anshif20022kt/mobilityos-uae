@@ -136,6 +136,7 @@ export function HeroPhotoTiltStage({
                 src={src}
                 width={1400}
                 height={760}
+                decoding="async"
                 alt={`${car.year} ${car.make} ${car.model}`}
                 onLoad={() => setImgLoaded(true)}
                 onError={() => {
