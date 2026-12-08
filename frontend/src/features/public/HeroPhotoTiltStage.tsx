@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { VehicleIllustration } from "../../components/VehicleIllustration";
 import type { ShowcaseCarItem } from "./CarShowcaseRow";
 
@@ -24,13 +24,22 @@ export function HeroPhotoTiltStage({
   ];
   const [candIdx, setCandIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, px: 0, py: 0 });
-  const dragStartRef = React.useRef<number | null>(null);
+  const dragStartRef = useRef<number | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setCandIdx(0);
     setImgLoaded(false);
   }, [car.slug]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setImgLoaded(true);
+    }
+  }, [car.slug, candIdx]);
 
   useEffect(() => {
     if (reducedMotion || typeof window === "undefined" || !("DeviceOrientationEvent" in window)) {
@@ -48,15 +57,16 @@ export function HeroPhotoTiltStage({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (reducedMotion) return;
+    setIsHovered(true);
     const rect = e.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
     setTilt({
-      ry: nx * 6.5,
-      rx: -ny * 4.5,
-      px: nx * 14,
-      py: ny * 9,
+      ry: nx * 8.2,
+      rx: -ny * 5.2,
+      px: nx * 16,
+      py: ny * 10,
     });
   };
 
@@ -77,6 +87,7 @@ export function HeroPhotoTiltStage({
 
   const handlePointerLeave = () => {
     dragStartRef.current = null;
+    setIsHovered(false);
     setTilt({ rx: 0, ry: 0, px: 0, py: 0 });
   };
 
@@ -124,8 +135,8 @@ export function HeroPhotoTiltStage({
         style={{
           transform: reducedMotion
             ? undefined
-            : `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translate3d(${tilt.px * 0.45}px, ${tilt.py * 0.35}px, 0)`,
-          transition: "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)",
+            : `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translate3d(${tilt.px * 0.5}px, ${tilt.py * 0.4}px, 0) scale(${isHovered ? 1.02 : 1})`,
+          transition: "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)",
           transformStyle: "preserve-3d",
         }}
       >
@@ -133,6 +144,7 @@ export function HeroPhotoTiltStage({
           {src ? (
             <>
               <img
+                ref={imgRef}
                 src={src}
                 width={1400}
                 height={760}
@@ -144,7 +156,7 @@ export function HeroPhotoTiltStage({
                   setCandIdx((p) => p + 1);
                 }}
                 draggable={false}
-                className={`relative z-10 w-full h-auto max-h-[260px] sm:max-h-[320px] object-contain drop-shadow-[0_24px_30px_rgba(2,6,23,0.85)] transition-opacity duration-300 ${
+                className={`relative z-10 w-full h-auto max-h-[260px] sm:max-h-[320px] object-contain drop-shadow-[0_26px_34px_rgba(2,6,23,0.9)] transition-opacity duration-300 ${
                   imgLoaded ? "opacity-100" : "opacity-0"
                 }`}
               />
@@ -157,11 +169,11 @@ export function HeroPhotoTiltStage({
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  className="pointer-events-none select-none w-full h-14 sm:h-16 object-contain opacity-20 blur-[2px] -mt-5"
+                  className="pointer-events-none select-none w-full h-14 sm:h-16 object-contain opacity-25 blur-[2px] -mt-5"
                   style={{
-                    transform: "scaleY(-0.42)",
-                    maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.65), transparent 85%)",
-                    WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.65), transparent 85%)",
+                    transform: "scaleY(-0.44)",
+                    maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.7), transparent 88%)",
+                    WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.7), transparent 88%)",
                   }}
                 />
               )}

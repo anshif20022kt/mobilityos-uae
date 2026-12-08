@@ -126,4 +126,23 @@ test.describe("Release 2.5 Visual & Platform E2E", () => {
     await page.waitForURL(/#\/portal\/cars\?car=/);
     await expect(page.getByText(/90-Day Availability Calendar/i).or(page.getByRole("button", { name: /Send enquiry/i })).first()).toBeVisible();
   });
+
+  test("Part 4: Hero Photo-Tilt stage loads hero cutout on desktop and mobile even on repeat visits", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/?hero=photo", { waitUntil: "networkidle" });
+    await page.waitForFunction(() => {
+      const img = document.querySelector('[data-testid="landing-hero-stage"] img') as HTMLImageElement | null;
+      return Boolean(img && img.complete && img.naturalWidth > 0 && window.getComputedStyle(img).opacity === "1");
+    });
+
+    // Resize / reload on mobile viewport with cached HTTP image
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?hero=photo", { waitUntil: "networkidle" });
+    await page.waitForFunction(() => {
+      const img = document.querySelector('[data-testid="landing-hero-stage"] img') as HTMLImageElement | null;
+      return Boolean(img && img.complete && img.naturalWidth > 0 && window.getComputedStyle(img).opacity === "1");
+    });
+  });
 });
