@@ -99,18 +99,21 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
         )}
       </div>
 
-      <div className="relative h-24 w-full">
+      <div className="relative h-28 w-full overflow-hidden rounded-lg bg-[#080d1a]">
         {photoSrc && (
           <img
             src={photoSrc}
+            width={800}
+            height={480}
             alt={model ? `${model} vehicle photo` : `${cat} vehicle photo`}
             loading="lazy"
+            decoding="async"
             onLoad={() => setPhotoLoaded(true)}
             onError={() => {
               setPhotoLoaded(false);
               setCandidateIdx((prev) => prev + 1);
             }}
-            className={`absolute inset-0 h-24 w-full rounded-lg object-cover transition-opacity duration-200 ${
+            className={`absolute inset-0 h-28 w-full rounded-lg object-contain transition-opacity duration-200 ${
               photoLoaded ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
           />
@@ -120,7 +123,7 @@ export const VehicleIllustration: React.FC<VehicleIllustrationProps> = ({
         viewBox="0 0 260 105"
         role="img"
         aria-label={`${category ?? "vehicle"} illustration`}
-        className={`w-full h-24 drop-shadow-[0_8px_10px_rgba(0,0,0,0.5)] ${photoLoaded ? "opacity-0" : "opacity-100"}`}
+        className={`w-full h-28 drop-shadow-[0_8px_10px_rgba(0,0,0,0.5)] ${photoLoaded ? "opacity-0" : "opacity-100"}`}
       >
         <defs>
           <linearGradient id={`body-${cat}-${paint.body.replace("#", "")}`} x1="0" y1="0" x2="1" y2="1">

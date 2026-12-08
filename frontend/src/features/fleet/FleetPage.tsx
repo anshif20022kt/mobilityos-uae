@@ -10,6 +10,13 @@ import { VehicleIllustration } from "../../components/VehicleIllustration";
 import { useToast } from "../../components/ToastContext";
 import { ApiError, apiRequest } from "../../lib/api";
 import { downloadCsv, validateUaePlate } from "../../lib/validation";
+import {
+  classifyVehicleCategory,
+  getCategoryDisplayLabel,
+  getVehicleCategoryCounts,
+  matchesVehicleCategoryTab,
+  type VehicleFilterTab,
+} from "../../lib/vehicleCategories";
 import type { Branch } from "../../types/api";
 
 interface Vehicle {
@@ -43,10 +50,11 @@ interface Vehicle {
 
 export function FleetPage() {
   const { accessToken, companyId, branchId, hasPermission } = useAuth();
-  const { t, isRtl } = useLanguage();
+  const { t, lang, isRtl } = useLanguage();
   const qc = useQueryClient();
   const tenant = { accessToken, companyId, branchId };
   const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const [classTab, setClassTab] = useState<VehicleFilterTab>("all");
   const [showAdd, setShowAdd] = useState(false);
   const [transferVeh, setTransferVeh] = useState<Vehicle | null>(null);
   const [targetBranchId, setTargetBranchId] = useState("");
@@ -290,15 +298,46 @@ export function FleetPage() {
             />
           </div>
         </div>
+        {viewMode === "cards" && (
+          <div className="flex flex-wrap gap-1.5 mb-4" role="tablist" aria-label={t("portal.cars.categoryClassesTitle")}>
+            {(["all", "economy", "suv", "luxury", "vans_pickups"] as const).map((tab) => {
+              const counts = getVehicleCategoryCounts(vehicles);
+              const active = classTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setClassTab(tab)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                    active ? "bg-gold-500 text-navy-950" : "border border-slate-800 bg-navy-950 text-slate-300 hover:text-white"
+                  }`}
+                >
+                  <span>{getCategoryDisplayLabel(tab, lang)}</span>
+                  <span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${active ? "bg-navy-950/20 text-navy-950" : "bg-navy-900 text-slate-400"}`}>
+                    <bdi dir="ltr">{counts[tab]}</bdi>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {viewMode === "cards" ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {vehicles.map((v) => {
+            {vehicles.filter((v) => matchesVehicleCategoryTab(v, classTab)).map((v) => {
               const weekly = Number(v.weekly_rate_aed ?? Number(v.daily_rate_aed) * 6);
+              const sharedClass = getCategoryDisplayLabel(classifyVehicleCategory(v), lang);
               return (
                 <div key={v.id} className="rounded-xl border border-slate-800 bg-navy-950/70 p-4 space-y-3">
                   <VehicleIllustration category={v.category} colour={v.colour} plateNumber={v.plate_number} model={v.model} />
                   <div className="flex items-start justify-between gap-2">
                     <div>
+                      <div className="mb-1">
+                        <span className="inline-flex rounded-full border border-gold-500/35 bg-gold-500/10 px-2 py-0.5 text-[10px] font-semibold text-gold-300">
+                          {sharedClass}
+                        </span>
+                      </div>
                       <div className="text-sm font-bold text-white">
                         <bdi dir="ltr">{v.year} {v.make} {v.model}</bdi>
                       </div>

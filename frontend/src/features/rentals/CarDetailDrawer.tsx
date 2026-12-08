@@ -17,6 +17,7 @@ import { VehicleIllustration } from "../../components/VehicleIllustration";
 import { VehicleAvailabilityCalendar } from "../../components/VehicleAvailabilityCalendar";
 import { useToast } from "../../components/ToastContext";
 import { useLanguage } from "../../app/LanguageContext";
+import { classifyVehicleCategory, getCategoryDisplayLabel } from "../../lib/vehicleCategories";
 import type { AvailableVehicleItem, VehicleAvailabilityCalendarResponse } from "../../types/api";
 import { downloadAuthorizedPdf } from "../../lib/validation";
 
@@ -54,7 +55,7 @@ export const CarDetailDrawer: React.FC<CarDetailDrawerProps> = ({
   onRangeChange,
   onBookNow,
 }) => {
-  const { t, isRtl } = useLanguage();
+  const { t, lang, isRtl } = useLanguage();
   const { showToast } = useToast();
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
@@ -123,6 +124,9 @@ export const CarDetailDrawer: React.FC<CarDetailDrawerProps> = ({
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex rounded-full border border-gold-500/40 bg-gold-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-gold-300">
+                {getCategoryDisplayLabel(classifyVehicleCategory(vehicle), lang)}
+              </span>
               <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getAvailabilityBadgeClass(vehicle.availability_state)}`}>
                 {vehicle.availability_state === "available" ? <CheckCircle2 className="h-3 w-3" /> : vehicle.availability_state === "in_workshop" ? <Wrench className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
                 <bdi dir="ltr">{stateLabel}</bdi>

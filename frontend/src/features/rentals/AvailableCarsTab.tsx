@@ -17,6 +17,13 @@ import { apiRequest } from "../../lib/api";
 import { ExportCsvButton } from "../../components/DataTableUtils";
 import { VehicleIllustration } from "../../components/VehicleIllustration";
 import { useLanguage } from "../../app/LanguageContext";
+import {
+  classifyVehicleCategory,
+  getCategoryDisplayLabel,
+  getVehicleCategoryCounts,
+  matchesVehicleCategoryTab,
+  type VehicleFilterTab,
+} from "../../lib/vehicleCategories";
 import type { AvailableVehicleItem, AvailableVehiclesResponse, Branch } from "../../types/api";
 import { downloadCsv } from "../../lib/validation";
 import { CarDetailDrawer } from "./CarDetailDrawer";
@@ -41,10 +48,11 @@ export const AvailableCarsTab: React.FC<AvailableCarsTabProps> = ({
   canBook,
   onBookNow,
 }) => {
-  const { t, isRtl } = useLanguage();
+  const { t, lang, isRtl } = useLanguage();
   const [startDate, setStartDate] = useState(addDaysIso(0));
   const [endDate, setEndDate] = useState(addDaysIso(4));
   const [selectedBranchId, setSelectedBranchId] = useState("");
+  const [classTab, setClassTab] = useState<VehicleFilterTab>("all");
   const [category, setCategory] = useState<string>("");
   const [fuelType, setFuelType] = useState("");
   const [seatsMin, setSeatsMin] = useState("");
@@ -88,6 +96,7 @@ export const AvailableCarsTab: React.FC<AvailableCarsTabProps> = ({
     setStartDate(addDaysIso(0));
     setEndDate(addDaysIso(4));
     setSelectedBranchId("");
+    setClassTab("all");
     setCategory("");
     setFuelType("");
     setSeatsMin("");
@@ -96,7 +105,12 @@ export const AvailableCarsTab: React.FC<AvailableCarsTabProps> = ({
     setSortBy("available_first");
   };
 
-  const items = data?.items ?? [];
+  const rawItems = data?.items ?? [];
+  const classCounts = useMemo(() => getVehicleCategoryCounts(rawItems), [rawItems]);
+  const items = useMemo(
+    () => (classTab === "all" ? rawItems : rawItems.filter((v) => matchesVehicleCategoryTab(v, classTab))),
+    [rawItems, classTab],
+  );
 
   const renderStateBadge = (v: AvailableVehicleItem) => {
     if (v.availability_state === "available") {
@@ -257,6 +271,30 @@ export const AvailableCarsTab: React.FC<AvailableCarsTabProps> = ({
           </div>
         </div>
 
+        {/* Shared Fleet Class Tabs with counts + Fine-Grain Category Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-slate-800/80" role="tablist" aria-label={t("portal.cars.categoryClassesTitle")}>
+          {(["all", "economy", "suv", "luxury", "vans_pickups"] as const).map((tab) => {
+            const active = classTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setClassTab(tab)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  active ? "bg-gold-500 text-navy-950" : "border border-slate-800 bg-navy-950 text-slate-300 hover:text-white"
+                }`}
+              >
+                <span>{getCategoryDisplayLabel(tab, lang)}</span>
+                <span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${active ? "bg-navy-950/20 text-navy-950" : "bg-navy-900 text-slate-400"}`}>
+                  <bdi dir="ltr">{classCounts[tab]}</bdi>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Category chips + Max Rate Slider + Search */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Vehicle category filters">
@@ -358,6 +396,11 @@ export const AvailableCarsTab: React.FC<AvailableCarsTabProps> = ({
 
                 <div className="flex items-start justify-between gap-2">
                   <div>
+                    <div className="mb-1">
+                      <span className="inline-flex rounded-full border border-gold-500/35 bg-gold-500/10 px-2 py-0.5 text-[10px] font-semibold text-gold-300">
+                        {getCategoryDisplayLabel(classifyVehicleCategory(v), lang)}
+                      </span>
+                    </div>
                     <h3 className="text-sm font-bold text-white">
                       <bdi dir="ltr">{v.year} {v.make} {v.model}</bdi>
                     </h3>

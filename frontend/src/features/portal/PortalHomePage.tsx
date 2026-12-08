@@ -26,6 +26,7 @@ import { useToast } from "../../components/ToastContext";
 import { VehicleIllustration } from "../../components/VehicleIllustration";
 import { ApiError } from "../../lib/api";
 import { useBackendWarmup } from "../../lib/backendWarmup";
+import { classifyVehicleCategory, getCategoryDisplayLabel } from "../../lib/vehicleCategories";
 import type { PortalActiveRentalItem, PortalDashboardResponse } from "../../types/api";
 import { PortalShell } from "./PortalShell";
 import { portalRequest } from "./portalApi";
@@ -350,11 +351,16 @@ export function PortalHomePage() {
                   onClick={() => navigate(`/portal/cars?car=${car.vehicle_id}`)}
                   className="text-start rounded-xl border border-slate-800 bg-navy-950/75 p-3 hover:border-gold-500/50 transition-colors flex flex-col gap-2"
                 >
-                  <div className="h-24 w-full overflow-hidden rounded-lg border border-slate-800/80 bg-navy-900">
-                    <VehicleIllustration slug={car.slug} category={car.category} model={`${car.make} ${car.model}`} className="h-full w-full" />
+                  <div className="overflow-hidden rounded-lg">
+                    <VehicleIllustration slug={car.slug} category={car.category} model={`${car.make} ${car.model}`} />
                   </div>
-                  <div className="text-xs font-bold text-white truncate">
-                    <bdi dir="ltr">{car.year} {car.make} {car.model}</bdi>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-white truncate">
+                      <bdi dir="ltr">{car.year} {car.make} {car.model}</bdi>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-gold-500/35 bg-gold-500/10 px-2 py-0.5 text-[10px] font-semibold text-gold-300">
+                      {getCategoryDisplayLabel(classifyVehicleCategory(car), lang)}
+                    </span>
                   </div>
                   <div className="text-[10px] text-slate-400 line-clamp-1">
                     {lang === "ar" ? car.reason_ar : car.reason_en}
