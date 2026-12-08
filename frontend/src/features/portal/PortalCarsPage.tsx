@@ -93,10 +93,15 @@ export function PortalCarsPage() {
     }
   }, [searchParams]);
 
-  // Debounce search text cleanly
+  // Debounce non-empty search text cleanly; flush instant clear when empty
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (!trimmed) {
+      setDebouncedQuery("");
+      return;
+    }
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(searchInput.trim());
+      setDebouncedQuery(trimmed);
     }, 220);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
