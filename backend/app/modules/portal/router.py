@@ -1077,6 +1077,13 @@ async def delete_garage_vehicle(
     return {"deleted": True, "id": str(vehicle_id)}
 
 
+@portal_router.get("/policy")
+async def get_portal_policy() -> dict:
+    from app.core.demo_policy import get_demo_policy
+
+    return get_demo_policy()
+
+
 # --- Assistant Chat ---
 @portal_router.get("/chat", response_model=list[PortalChatMessageRead])
 async def get_portal_chat_history(
@@ -1126,7 +1133,7 @@ async def post_portal_chat_message(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
-    reply_text, lang, intent, chips = await generate_assistant_reply(
+    reply_text, lang, intent, chips, car_cards, confidence, entities = await generate_assistant_reply(
         db,
         customer=customer,
         message=clean_msg,
@@ -1141,6 +1148,8 @@ async def post_portal_chat_message(
         language=lang,
         intent=intent,
         content=clean_msg,
+        confidence_score=confidence,
+        extracted_entities=entities,
     )
     bot_row = PortalChatMessage(
         customer_id=customer.id,
@@ -1150,6 +1159,9 @@ async def post_portal_chat_message(
         intent=intent,
         content=reply_text,
         suggested_actions=chips,
+        car_cards=car_cards,
+        confidence_score=confidence,
+        extracted_entities=entities,
     )
     db.add(user_row)
     db.add(bot_row)

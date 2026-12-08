@@ -111,7 +111,7 @@ export function PortalAssistantWidget() {
                 className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2 leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[88%] rounded-2xl px-3.5 py-2 leading-relaxed whitespace-pre-wrap ${
                     m.role === "user"
                       ? "bg-gold-500 text-navy-950 font-medium"
                       : "border border-slate-800 bg-navy-950 text-slate-200"
@@ -119,6 +119,68 @@ export function PortalAssistantWidget() {
                 >
                   {m.content}
                 </div>
+
+                {m.role === "assistant" && Array.isArray(m.car_cards) && m.car_cards.length > 0 && (
+                  <div
+                    data-testid="assistant-car-cards"
+                    className="mt-2 w-full max-w-[92%] space-y-2"
+                  >
+                    {m.car_cards.map((card) => (
+                      <div
+                        key={`${m.id}-car-${card.vehicle_id}`}
+                        className="rounded-xl border border-slate-700/80 bg-navy-950/95 p-2 flex items-center gap-2.5"
+                      >
+                        <img
+                          src={`${import.meta.env.BASE_URL || "/"}${card.photo_url.replace(/^\//, "")}`}
+                          alt={card.title}
+                          className="h-12 w-20 shrink-0 rounded-lg object-cover bg-navy-900"
+                          loading="lazy"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold text-white truncate">
+                            <bdi dir="ltr">{card.title}</bdi>
+                          </div>
+                          <div className="text-[10px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                            <span>{card.emirate}</span>
+                            <span>•</span>
+                            <span className="font-mono font-semibold text-gold-400">
+                              <bdi dir="ltr">AED {Math.round(card.daily_rate_aed)}/d</bdi>
+                            </span>
+                            <span>•</span>
+                            <span className="font-mono text-slate-300">
+                              <bdi dir="ltr">
+                                {card.days}d VAT: AED {Math.round(card.quote_total_aed)}
+                              </bdi>
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpen(false);
+                                navigate(card.view_route);
+                              }}
+                              className="rounded-md border border-slate-700 bg-navy-900 px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-gold-400"
+                            >
+                              {lang === "ar" ? "عرض" : "View"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpen(false);
+                                navigate(card.request_route);
+                              }}
+                              className="rounded-md bg-gold-500 px-2 py-0.5 text-[10px] font-bold text-navy-950 hover:bg-gold-400"
+                            >
+                              {lang === "ar" ? "طلب حجز" : "Request"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {m.role === "assistant" && m.suggested_actions && m.suggested_actions.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {m.suggested_actions.map((act, idx) => (

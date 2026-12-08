@@ -232,7 +232,43 @@ class PortalChatMessageRead(BaseModel):
     intent: str | None = None
     content: str
     suggested_actions: list[dict] | None = None
+    car_cards: list[dict] | None = None
+    confidence_score: float | None = None
+    extracted_entities: dict | None = None
     created_at: datetime
+
+
+class AssistantAliasCreateRequest(BaseModel):
+    alias_phrase: str = Field(min_length=2, max_length=120)
+    target_type: Literal["model", "category", "intent", "emirate"]
+    target_value: str = Field(min_length=2, max_length=80)
+    language: Literal["en", "ar", "auto"] = "auto"
+
+
+class AssistantAliasRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    alias_phrase: str
+    target_type: str
+    target_value: str
+    language: str
+    created_at: datetime
+
+
+class AssistantInsightsResponse(BaseModel):
+    total_messages: int
+    user_messages: int
+    unique_sessions: int
+    handoff_count: int
+    handoff_rate_pct: float
+    low_confidence_count: int
+    avg_confidence: float
+    model_version: str
+    top_intents: list[dict] = []
+    top_questions: list[dict] = []
+    low_confidence_queue: list[dict] = []
+    most_asked_cars: list[dict] = []
+    aliases: list[AssistantAliasRead] = []
 
 
 class DeskDeclineRequest(BaseModel):

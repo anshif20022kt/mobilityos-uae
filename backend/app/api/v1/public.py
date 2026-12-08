@@ -7,6 +7,7 @@ from sqlalchemy import asc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.demo_policy import get_demo_policy
 from app.db.session import get_db
 from app.models.operations import FleetVehicle, RentalContract, WorkshopJobCard
 from app.models.organization import Branch, Company
@@ -35,6 +36,14 @@ async def get_public_config() -> JSONResponse:
             },
         },
         headers={"Cache-Control": "public, max-age=60"},
+    )
+
+
+@router.get("/policy", summary="Illustrative UAE DEMO rental & service policies (non-legal)")
+async def get_public_policy() -> JSONResponse:
+    return JSONResponse(
+        content=get_demo_policy(),
+        headers={"Cache-Control": "public, max-age=300"},
     )
 
 

@@ -1,23 +1,19 @@
-# MOBILITYOS UAE — Demo ML Training
+# MOBILITYOS UAE Portal Assistant ML Pipeline
 
-Trains scikit-learn `RandomForestClassifier` models from the synthetic CSVs in `../data/training/` and saves model artifacts to `backend/ml/artifacts/` for `/api/v1/ai/ml-models`.
+Lightweight supervised intent classifier trained offline and loaded lazily in `backend/app/modules/portal/assistant.py` without external LLM calls.
 
-## Run Locally (from repository root or `backend/`)
+## Training Data & Reproducibility
+
+- Source CSV: `data/training/assistant_intents.csv` (`>= 1,700` labelled utterances across 10 balanced intents in English, Arabic, Arabizi transliterations, and spelling typo variants).
+- Features: `FeatureUnion` combining `TfidfVectorizer` word 1–2 n-grams + `char_wb` 3–5 character n-grams (resilient to typos and Arabic prefixes).
+- Classifier: `LogisticRegression(max_iter=1500, C=4.0, class_weight="balanced")`.
+- Gate: Stratified 80/20 held-out test split must achieve `>= 92.0%` accuracy and `>= 92.0%` macro-F1 before serialization.
+- Outputs:
+  - `backend/app/modules/portal/assistant_model.joblib`
+  - `backend/ml/metrics.json`
+
+## Rebuild Command
 
 ```bash
-cd backend
-.venv/bin/python ml/train_demo_models.py
+backend/.venv/bin/python backend/ml/train_assistant_intents.py
 ```
-
-Inside the running `mobilityos_backend` Docker container (when `data/` is copied or mounted):
-
-```bash
-python ml/train_demo_models.py
-```
-
-## Outputs
-
-- `backend/ml/artifacts/vehicle_maintenance_rf.pkl`
-- `backend/ml/artifacts/customer_churn_rf.pkl`
-- `backend/ml/artifacts/payment_delay_rf.pkl`
-- `backend/ml/artifacts/training_metrics.json`

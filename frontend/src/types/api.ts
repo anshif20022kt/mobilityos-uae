@@ -465,6 +465,23 @@ export interface PortalGarageVehicle {
   created_at: string;
 }
 
+export interface PortalAssistantCarCard {
+  vehicle_id: string;
+  slug: string;
+  title: string;
+  photo_url: string;
+  emirate: string;
+  branch_name: string;
+  category: string;
+  seats: number;
+  daily_rate_aed: number;
+  days: number;
+  quote_total_aed: number;
+  available: boolean;
+  view_route: string;
+  request_route: string;
+}
+
 export interface PortalChatMessage {
   id: string;
   session_id: string;
@@ -473,6 +490,9 @@ export interface PortalChatMessage {
   intent: string | null;
   content: string;
   suggested_actions: Array<{ label: string; prompt?: string; route?: string }> | null;
+  car_cards?: PortalAssistantCarCard[] | null;
+  confidence_score?: number | null;
+  extracted_entities?: Record<string, unknown> | null;
   created_at: string;
 }
 

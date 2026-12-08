@@ -1,0 +1,32 @@
+{
+  "row_count": 1700,
+  "train_rows": 1360,
+  "test_rows": 340,
+  "intents": [
+    "available_cars",
+    "branches_hours",
+    "human_handoff",
+    "maintenance_advice",
+    "policy_fees",
+    "prices_quotes",
+    "rental_documents",
+    "services_prices",
+    "small_talk_help",
+    "start_booking"
+  ],
+  "heldout_accuracy": 1.0,
+  "heldout_macro_f1": 1.0,
+  "per_intent_f1": {
+    "available_cars": 1.0,
+    "prices_quotes": 1.0,
+    "services_prices": 1.0,
+    "maintenance_advice": 1.0,
+    "rental_documents": 1.0,
+    "policy_fees": 1.0,
+    "branches_hours": 1.0,
+    "start_booking": 1.0,
+    "human_handoff": 1.0,
+    "small_talk_help": 1.0
+  },
+  "model_path": "backend/app/modules/portal/assistant_model.joblib"
+}

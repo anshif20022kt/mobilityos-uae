@@ -1,5 +1,6 @@
 import csv
 import io
+from collections import Counter
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -15,6 +16,7 @@ from app.db.session import get_db
 from app.models.operations import CrmCustomer, FleetVehicle, RentalContract, WorkshopJobCard
 from app.models.organization import Branch
 from app.models.portal import (
+    AssistantSynonymAlias,
     PortalChatMessage,
     PortalCustomer,
     PortalEnquiry,
@@ -25,6 +27,9 @@ from app.modules.operations.availability import evaluate_vehicle_availability
 from app.modules.operations.helpers import apply_branch_scope, resolve_target_branch_id
 from app.modules.portal.schemas import (
     ADD_ON_RATES_AED,
+    AssistantAliasCreateRequest,
+    AssistantAliasRead,
+    AssistantInsightsResponse,
     DeskApproveRequest,
     DeskAssignBranchRequest,
     DeskDeclineRequest,
@@ -608,3 +613,177 @@ async def complete_desk_enquiry(
     await db.commit()
     await db.refresh(enq)
     return {"enquiry": (await _serialize_admin_enquiry(db, enq)).model_dump(mode="json"), "idempotent": False}
+
+
+# --- Assistant Insights & Synonym Alias Management ---
+@customer_desk_router.get(
+    "/assistant/insights",
+    response_model=AssistantInsightsResponse,
+    summary="Portal Assistant analytics, low-confidence queue, and synonym table",
+)
+async def get_assistant_insights(
+    ctx: TenantContext = Depends(require_permission("portal:read")),
+    db: AsyncSession = Depends(get_db),
+) -> AssistantInsightsResponse:
+    all_msgs = (
+        await db.scalars(select(PortalChatMessage).order_by(desc(PortalChatMessage.created_at)).limit(1000))
+    ).all()
+    aliases = (
+        await db.scalars(select(AssistantSynonymAlias).order_by(desc(AssistantSynonymAlias.created_at)))
+    ).all()
+
+    user_msgs = [m for m in all_msgs if m.role == "user"]
+    sessions = {(str(m.customer_id), m.session_id) for m in all_msgs}
+    handoff_count = sum(1 for m in user_msgs if m.intent == "human_handoff")
+    low_conf_msgs = [
+        m
+        for m in user_msgs
+        if m.intent == "fallback" or (m.confidence_score is not None and float(m.confidence_score) < 0.50)
+    ]
+
+    conf_vals = [float(m.confidence_score) for m in user_msgs if m.confidence_score is not None]
+    avg_conf = round(sum(conf_vals) / len(conf_vals), 3) if conf_vals else 0.0
+
+    intent_counts = Counter(m.intent or "fallback" for m in user_msgs)
+    question_counts: Counter[tuple[str, str, str]] = Counter(
+        (m.content[:140], m.intent or "fallback", m.language) for m in user_msgs
+    )
+
+    car_counts: Counter[str] = Counter()
+    for m in all_msgs:
+        if m.role == "assistant" and isinstance(m.car_cards, list):
+            for c in m.car_cards:
+                if isinstance(c, dict) and c.get("slug"):
+                    car_counts[f"{c.get('slug')}||{c.get('title', c.get('slug'))}"] += 1
+        elif m.role == "user" and isinstance(m.extracted_entities, dict) and m.extracted_entities.get("model_slug"):
+            slug = str(m.extracted_entities["model_slug"])
+            car_counts[f"{slug}||{slug}"] += 1
+
+    merged_cars: dict[str, dict] = {}
+    for key, cnt in car_counts.most_common(16):
+        slug, title = key.split("||", 1)
+        cur = merged_cars.setdefault(slug, {"slug": slug, "title": slug if title == slug else title, "count": 0})
+        if title != slug:
+            cur["title"] = title
+        cur["count"] += cnt
+
+    from app.modules.portal.assistant import _load_ml_bundle
+
+    bundle = _load_ml_bundle() or {}
+    model_version = str(bundle.get("version", "rule-only"))
+
+    return AssistantInsightsResponse(
+        total_messages=len(all_msgs),
+        user_messages=len(user_msgs),
+        unique_sessions=len(sessions),
+        handoff_count=handoff_count,
+        handoff_rate_pct=round((handoff_count / len(user_msgs)) * 100.0, 1) if user_msgs else 0.0,
+        low_confidence_count=len(low_conf_msgs),
+        avg_confidence=avg_conf,
+        model_version=model_version,
+        top_intents=[{"intent": k, "count": v} for k, v in intent_counts.most_common(10)],
+        top_questions=[
+            {"question": q, "intent": it, "language": lg, "count": cnt}
+            for (q, it, lg), cnt in question_counts.most_common(10)
+        ],
+        low_confidence_queue=[
+            {
+                "id": str(m.id),
+                "message": m.content,
+                "predicted_intent": m.intent or "fallback",
+                "confidence": float(m.confidence_score) if m.confidence_score is not None else 0.0,
+                "language": m.language,
+                "created_at": m.created_at.isoformat(),
+            }
+            for m in low_conf_msgs[:15]
+        ],
+        most_asked_cars=sorted(merged_cars.values(), key=lambda x: x["count"], reverse=True)[:8],
+        aliases=[AssistantAliasRead.model_validate(a) for a in aliases],
+    )
+
+
+@customer_desk_router.post(
+    "/assistant/aliases",
+    response_model=AssistantAliasRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create assistant synonym/alias rule (Customer Desk Managers, audited)",
+)
+async def create_assistant_alias(
+    payload: AssistantAliasCreateRequest,
+    ctx: TenantContext = Depends(require_permission("portal:manage")),
+    db: AsyncSession = Depends(get_db),
+) -> AssistantAliasRead:
+    phrase_clean = sanitize_plain_text(payload.alias_phrase, max_len=120).lower()
+    target_clean = sanitize_plain_text(payload.target_value, max_len=80)
+    if not phrase_clean or not target_clean:
+        raise AppError(code="INVALID_ALIAS", message="Alias phrase and target value are required.", status_code=400)
+
+    existing = await db.scalar(select(AssistantSynonymAlias).where(AssistantSynonymAlias.alias_phrase == phrase_clean))
+    if existing is not None:
+        existing.target_type = payload.target_type
+        existing.target_value = target_clean
+        existing.language = payload.language
+        row = existing
+    else:
+        row = AssistantSynonymAlias(
+            alias_phrase=phrase_clean,
+            target_type=payload.target_type,
+            target_value=target_clean,
+            language=payload.language,
+            created_by_user_id=ctx.user.id,
+        )
+        db.add(row)
+
+    await db.flush()
+    await record_audit_event(
+        db,
+        action="portal:assistant_alias_saved",
+        resource_type="assistant_synonym_alias",
+        resource_id=row.id,
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        branch_id=ctx.branch_id,
+        after_state={
+            "alias_phrase": row.alias_phrase,
+            "target_type": row.target_type,
+            "target_value": row.target_value,
+        },
+    )
+    await db.commit()
+    await db.refresh(row)
+    return AssistantAliasRead.model_validate(row)
+
+
+@customer_desk_router.delete(
+    "/assistant/aliases/{alias_id}",
+    summary="Delete assistant synonym/alias rule (Customer Desk Managers, audited)",
+)
+async def delete_assistant_alias(
+    alias_id: UUID,
+    ctx: TenantContext = Depends(require_permission("portal:manage")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    row = await db.scalar(select(AssistantSynonymAlias).where(AssistantSynonymAlias.id == alias_id))
+    if row is None:
+        raise AppError(code="ALIAS_NOT_FOUND", message="Synonym alias not found.", status_code=404)
+
+    prev = {
+        "alias_phrase": row.alias_phrase,
+        "target_type": row.target_type,
+        "target_value": row.target_value,
+    }
+    await db.delete(row)
+    await record_audit_event(
+        db,
+        action="portal:assistant_alias_deleted",
+        resource_type="assistant_synonym_alias",
+        resource_id=alias_id,
+        actor_user_id=ctx.user.id,
+        actor_email=ctx.user.email,
+        company_id=ctx.company.id,
+        branch_id=ctx.branch_id,
+        before_state=prev,
+    )
+    await db.commit()
+    return {"deleted": True, "id": str(alias_id)}

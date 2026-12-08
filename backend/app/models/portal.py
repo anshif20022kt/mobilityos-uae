@@ -122,8 +122,23 @@ class PortalChatMessage(Base, UUIDPrimaryKeyMixin):
     intent: Mapped[str | None] = mapped_column(String(64), nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     suggested_actions: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    car_cards: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    confidence_score: Mapped[float | None] = mapped_column(Numeric(4, 3), nullable=True)
+    extracted_entities: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class AssistantSynonymAlias(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "assistant_synonym_aliases"
+
+    alias_phrase: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
+    target_type: Mapped[str] = mapped_column(String(24), nullable=False)  # model | category | intent | emirate
+    target_value: Mapped[str] = mapped_column(String(80), nullable=False)
+    language: Mapped[str] = mapped_column(String(12), default="auto", nullable=False)
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
 
 

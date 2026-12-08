@@ -21,6 +21,7 @@ import { useToast } from "../../components/ToastContext";
 import { apiRequest, ApiError } from "../../lib/api";
 import { downloadCsv } from "../../lib/validation";
 import type { Branch, PortalChatMessage, PortalEnquiry } from "../../types/api";
+import { CustomerDeskAssistantInsights } from "./CustomerDeskAssistantInsights";
 
 interface DeskListResponse {
   items: PortalEnquiry[];
@@ -53,6 +54,9 @@ export function CustomerDeskPage() {
   const [declineReason, setDeclineReason] = useState("");
   const [showDeclineBox, setShowDeclineBox] = useState(false);
   const [targetBranchId, setTargetBranchId] = useState("");
+  const [activeTab, setActiveTab] = useState<"enquiries" | "assistant">(
+    () => (searchParams.get("tab") === "assistant" ? "assistant" : "enquiries"),
+  );
 
   useEffect(() => {
     const paramId = searchParams.get("enquiry");
@@ -318,8 +322,48 @@ export function CustomerDeskPage() {
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 rounded-2xl border border-slate-800/90 bg-navy-900/90 p-4">
+      {/* Mode Tab Bar: Enquiries Queue | Assistant Insights */}
+      <div
+        role="tablist"
+        aria-label="Customer Desk sections"
+        className="inline-flex rounded-xl border border-slate-800 bg-navy-900/90 p-1 gap-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "enquiries"}
+          data-testid="desk-tab-enquiries"
+          onClick={() => setActiveTab("enquiries")}
+          className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === "enquiries"
+              ? "bg-gold-500 text-navy-950"
+              : "text-slate-300 hover:bg-navy-800 hover:text-white"
+          }`}
+        >
+          {t("desk.tab.enquiries")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "assistant"}
+          data-testid="desk-tab-assistant"
+          onClick={() => setActiveTab("assistant")}
+          className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === "assistant"
+              ? "bg-gold-500 text-navy-950"
+              : "text-slate-300 hover:bg-navy-800 hover:text-white"
+          }`}
+        >
+          {t("desk.tab.assistant")}
+        </button>
+      </div>
+
+      {activeTab === "assistant" ? (
+        <CustomerDeskAssistantInsights />
+      ) : (
+        <>
+          {/* Filters */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 rounded-2xl border border-slate-800/90 bg-navy-900/90 p-4">
         <input
           type="text"
           value={searchText}
@@ -775,6 +819,8 @@ export function CustomerDeskPage() {
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
