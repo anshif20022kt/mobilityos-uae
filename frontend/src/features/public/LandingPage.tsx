@@ -258,6 +258,7 @@ export function LandingPage() {
                     <th className="py-2 px-3 text-start">Model</th>
                     <th className="py-2 px-3 text-start">Author</th>
                     <th className="py-2 px-3 text-start">License</th>
+                    <th className="py-2 px-3 text-start">Adaptation</th>
                     <th className="py-2 px-3 text-end">Source</th>
                   </tr>
                 </thead>
@@ -267,15 +268,22 @@ export function LandingPage() {
                       <td className="py-1.5 px-3 font-mono text-gold-300"><bdi dir="ltr">{c.slug}</bdi></td>
                       <td className="py-1.5 px-3 text-slate-300">{c.author}</td>
                       <td className="py-1.5 px-3 text-emerald-300 font-mono">{c.license}</td>
+                      <td className="py-1.5 px-3 text-slate-400">
+                        {"modified" in c && c.modified ? c.modified : "modified: background removed"}
+                      </td>
                       <td className="py-1.5 px-3 text-end">
-                        <a
-                          href={c.source_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-sky-400 hover:underline"
-                        >
-                          Wikimedia
-                        </a>
+                        {c.source_url ? (
+                          <a
+                            href={c.source_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-sky-400 hover:underline"
+                          >
+                            Wikimedia
+                          </a>
+                        ) : (
+                          <span className="text-slate-500">Studio AI</span>
+                        )}
                       </td>
                     </tr>
                   ))}

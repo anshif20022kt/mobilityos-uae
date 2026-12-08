@@ -42,3 +42,4 @@ infra/backups/
 .vscode/
 .idea/
 frontend/tsconfig.tsbuildinfo
+scripts/.cache_raw/
