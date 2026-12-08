@@ -1,22 +1,26 @@
 import { useState } from "react";
-import { ArrowRight, Car, Camera, Lock, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { ArrowRight, Car, Camera, Lock, ShieldCheck, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../../app/LanguageContext";
 import { LanguageToggleButton } from "../../components/ShellWidgets";
 import landingCarsData from "../../data/landingCars.json";
 import carPhotoCredits from "../../data/carPhotoCredits.json";
 import { useBackendWarmup } from "../../lib/backendWarmup";
+import { classifyVehicleCategory, type PrimaryVehicleCategory } from "../../lib/vehicleCategories";
 import { CarShowcaseRow, type ShowcaseCarItem } from "./CarShowcaseRow";
+import { LandingHeroShowcase } from "./LandingHeroShowcase";
 
 const ALL_CARS = landingCarsData as ShowcaseCarItem[];
 
-const ROW_COMPACT_SEDAN = ALL_CARS.filter((c) =>
-  ["hatchback", "sedan", "ev"].includes(c.category.toLowerCase()),
-);
-const ROW_SUV_CROSSOVER = ALL_CARS.filter((c) => c.category.toLowerCase() === "suv");
-const ROW_VAN_PICKUP_LUXURY = ALL_CARS.filter((c) =>
-  ["van", "pickup", "luxury"].includes(c.category.toLowerCase()),
-);
+const ROW_COMPACT_SEDAN = ALL_CARS.filter((c) => {
+  const cat = classifyVehicleCategory(c);
+  return cat === "economy" || c.category.toLowerCase() === "ev";
+});
+const ROW_SUV_CROSSOVER = ALL_CARS.filter((c) => classifyVehicleCategory(c) === "suv");
+const ROW_VAN_PICKUP_LUXURY = ALL_CARS.filter((c) => {
+  const cat = classifyVehicleCategory(c);
+  return cat === "vans_pickups" || (cat === "luxury" && c.category.toLowerCase() !== "ev");
+});
 
 export function LandingPage() {
   const { t, isRtl } = useLanguage();
@@ -27,6 +31,19 @@ export function LandingPage() {
 
   const openCarInPortal = (carId: string) => {
     navigate(`/customer/login?car=${encodeURIComponent(carId)}`);
+  };
+
+  const openSearchInPortal = ({
+    category,
+    start,
+    end,
+  }: {
+    category: PrimaryVehicleCategory;
+    start: string;
+    end: string;
+  }) => {
+    const qs = new URLSearchParams({ category, start, end });
+    navigate(`/customer/login?${qs.toString()}`);
   };
 
   return (
@@ -83,14 +100,18 @@ export function LandingPage() {
               onClick={() => {
                 if (customerPortalEnabled) navigate("/customer/login");
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+              title={!customerPortalEnabled ? t("landing.customersLaunchingSoon") : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 sm:px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
                 customerPortalEnabled
                   ? "border-sky-500/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25"
                   : "border-slate-800 bg-navy-900/60 text-slate-400 cursor-not-allowed"
               }`}
             >
-              <Users className="h-3.5 w-3.5 text-sky-400" />
-              <span>{customerPortalEnabled ? t("landing.customersShort") : t("landing.customersLaunchingSoon")}</span>
+              <Users className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+              <span className="sm:hidden">{t("landing.customersShort")}</span>
+              <span className="hidden sm:inline">
+                {customerPortalEnabled ? t("landing.customersShort") : t("landing.customersLaunchingSoon")}
+              </span>
             </button>
           </div>
         </div>
@@ -98,90 +119,91 @@ export function LandingPage() {
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
-        {/* Hero Banner + Dual Quick Entry Cards */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          <div className="lg:col-span-7 space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-500/30 bg-gold-500/10 px-3 py-1 text-[11px] font-medium text-gold-400">
-              <Sparkles className="h-3.5 w-3.5" />
-              {t("landing.heroBadge")}
-            </span>
-            <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
-              {t("landing.heroTitle")}
-            </h1>
-            <p className="max-w-2xl text-sm text-slate-400 leading-relaxed">
-              {t("landing.heroSubtitle")}
-            </p>
-            <div className="sm:hidden pt-1">
-              <span
-                role="status"
-                aria-live="polite"
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                  serverStatus === "ready"
-                    ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                    : "border-amber-500/35 bg-amber-500/10 text-amber-300"
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    serverStatus === "ready" ? "bg-emerald-400" : "bg-amber-400 animate-pulse"
-                  }`}
-                />
-                {serverStatus === "ready" ? t("landing.serverReady") : t("landing.serverWaking")}
-              </span>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <button
-              type="button"
-              onClick={() => navigate("/admin/login")}
-              className="text-start rounded-2xl border border-gold-500/40 bg-gradient-to-br from-navy-900 via-navy-900 to-navy-850 p-4 hover:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-500 transition-all group"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gold-500/15 border border-gold-500/30 text-gold-400">
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-gold-400 group-hover:translate-x-1 rtl:rotate-180 transition-transform" />
-              </div>
-              <div className="mt-3 text-sm font-bold text-white">{t("landing.adminTitle")}</div>
-              <p className="mt-1 text-[11px] text-slate-400 line-clamp-2">{t("landing.adminCta")}</p>
-            </button>
-
-            <button
-              type="button"
-              disabled={!customerPortalEnabled}
-              onClick={() => {
-                if (customerPortalEnabled) navigate("/customer/login");
-              }}
-              className={`text-start rounded-2xl border p-4 transition-all ${
-                customerPortalEnabled
-                  ? "border-sky-500/40 bg-navy-900/90 hover:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
-                  : "border-slate-800 bg-navy-900/60 cursor-not-allowed opacity-90"
+        <div className="sm:hidden">
+          <span
+            role="status"
+            aria-live="polite"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+              serverStatus === "ready"
+                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                : "border-amber-500/35 bg-amber-500/10 text-amber-300"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                serverStatus === "ready" ? "bg-emerald-400" : "bg-amber-400 animate-pulse"
               }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400">
-                  <Users className="h-5 w-5" />
-                </div>
-                {customerPortalEnabled ? (
-                  <ArrowRight className="h-4 w-4 text-sky-400 rtl:rotate-180" />
-                ) : (
-                  <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                    {t("landing.customersLaunchingSoon")}
-                  </span>
-                )}
+            />
+            {serverStatus === "ready" ? t("landing.serverReady") : t("landing.serverWaking")}
+          </span>
+        </div>
+
+        {/* Interactive Studio / 3D Hero Stage + Date & Class Search Strip */}
+        <LandingHeroShowcase
+          cars={ALL_CARS}
+          onRentCar={openCarInPortal}
+          onSearchBooking={openSearchInPortal}
+        />
+
+        {/* Dual Role Quick Entry Strip */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <button
+            type="button"
+            onClick={() => navigate("/admin/login")}
+            className="text-start rounded-2xl border border-gold-500/40 bg-gradient-to-br from-navy-900 via-navy-900 to-navy-850 p-4 hover:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-500 transition-all group flex items-center justify-between gap-4"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-500/15 border border-gold-500/30 text-gold-400">
+                <ShieldCheck className="h-5 w-5" />
               </div>
-              <div className="mt-3 text-sm font-bold text-white">{t("landing.customersTitle")}</div>
-              <p className="mt-1 text-[11px] text-slate-300 inline-flex items-center gap-1">
-                <Car className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-                <span>{customerPortalEnabled ? t("landing.customersCta") : t("landing.customersLaunchingSoon")}</span>
-              </p>
-            </button>
-          </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white">{t("landing.adminTitle")}</div>
+                <p className="mt-0.5 text-[11px] text-slate-400 truncate">{t("landing.adminCta")}</p>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 text-gold-400 group-hover:translate-x-1 rtl:rotate-180 transition-transform shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!customerPortalEnabled}
+            onClick={() => {
+              if (customerPortalEnabled) navigate("/customer/login");
+            }}
+            className={`text-start rounded-2xl border p-4 transition-all flex items-center justify-between gap-4 ${
+              customerPortalEnabled
+                ? "border-sky-500/40 bg-navy-900/90 hover:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                : "border-slate-800 bg-navy-900/60 cursor-not-allowed opacity-90"
+            }`}
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400">
+                <Users className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white">{t("landing.customersTitle")}</div>
+                <p className="mt-0.5 text-[11px] text-slate-300 inline-flex items-center gap-1 truncate">
+                  <Car className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  <span>{customerPortalEnabled ? t("landing.customersCta") : t("landing.customersLaunchingSoon")}</span>
+                </p>
+              </div>
+            </div>
+            {customerPortalEnabled ? (
+              <ArrowRight className="h-4 w-4 text-sky-400 rtl:rotate-180 shrink-0" />
+            ) : (
+              <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 shrink-0">
+                {t("landing.customersLaunchingSoon")}
+              </span>
+            )}
+          </button>
         </section>
 
         {/* Three Interactive Vehicle Rows Grouped by Size */}
-        <div className="space-y-7">
+        <div className="space-y-6">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-white">{t("hero.browseFleetTitle")}</h2>
+            <p className="text-xs text-slate-400 mt-0.5">{t("hero.browseFleetSub")}</p>
+          </div>
           <CarShowcaseRow
             rowKey="compact-sedan"
             title={t("landing.row1Title")}

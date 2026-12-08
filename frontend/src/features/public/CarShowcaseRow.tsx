@@ -12,6 +12,9 @@ export interface ShowcaseCarItem {
   year: number;
   category: string;
   daily_rate_aed: number;
+  weekly_rate_aed?: number;
+  monthly_rate_aed?: number;
+  mileage_limit_km_per_day?: number;
   colour: string;
   seats: number;
   fuel_type: string;

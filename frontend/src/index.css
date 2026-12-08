@@ -126,12 +126,96 @@
   display: none;
 }
 
+@keyframes heroFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes heroLightSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  65% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes heroSlideNext {
+  from {
+    opacity: 0;
+    transform: translateX(36px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes heroSlidePrev {
+  from {
+    opacity: 0;
+    transform: translateX(-36px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes heroTextCrossfade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-float-stage {
+  animation: heroFloat 5.5s ease-in-out infinite;
+}
+
+.hero-light-sweep {
+  animation: heroLightSweep 6.2s ease-in-out infinite;
+}
+
+.hero-slide-next {
+  animation: heroSlideNext 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-slide-prev {
+  animation: heroSlidePrev 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-text-fade {
+  animation: heroTextCrossfade 260ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bi-enter,
   .bi-card-hover,
   .animate-pulse,
   .marquee-track-ltr,
-  .marquee-track-rtl {
+  .marquee-track-rtl,
+  .hero-float-stage,
+  .hero-light-sweep,
+  .hero-slide-next,
+  .hero-slide-prev,
+  .hero-text-fade {
     animation: none !important;
     transition: none !important;
     transform: none !important;

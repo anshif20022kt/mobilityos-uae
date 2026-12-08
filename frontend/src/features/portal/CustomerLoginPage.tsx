@@ -35,7 +35,14 @@ export function CustomerLoginPage() {
   const { serverStatus, ensureServerAwake } = useBackendWarmup();
 
   const carParam = searchParams.get("car");
-  const selectedCar = carParam ? CARS.find((c) => c.id === carParam) ?? CARS[0] : CARS[0];
+  const categoryParam = searchParams.get("category");
+  const startParam = searchParams.get("start");
+  const endParam = searchParams.get("end");
+  const selectedCar = carParam
+    ? CARS.find((c) => c.id === carParam) ?? CARS[0]
+    : categoryParam
+      ? CARS.find((c) => c.category.toLowerCase() === categoryParam.toLowerCase()) ?? CARS[0]
+      : CARS[0];
 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -76,8 +83,13 @@ export function CustomerLoginPage() {
         }),
       });
       savePortalSession(res.access_token, res.customer);
-      if (carParam) {
-        navigate(`/portal/cars?car=${encodeURIComponent(carParam)}`, { replace: true });
+      if (carParam || categoryParam || startParam || endParam) {
+        const nextQs = new URLSearchParams();
+        if (carParam) nextQs.set("car", carParam);
+        if (categoryParam) nextQs.set("category", categoryParam);
+        if (startParam) nextQs.set("start", startParam);
+        if (endParam) nextQs.set("end", endParam);
+        navigate(`/portal/cars?${nextQs.toString()}`, { replace: true });
       } else {
         navigate("/portal", { replace: true });
       }
