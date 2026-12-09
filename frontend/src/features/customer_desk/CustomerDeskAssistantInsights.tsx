@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Bot, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
